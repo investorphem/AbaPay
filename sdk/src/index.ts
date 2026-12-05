@@ -6,3 +6,4 @@ export type { SelfAgentKey, SelfAgentResult } from "./selfAgent.js";
 export type { ApprovedChain, LinkParams } from "./agent.js";
 export type { BillDetails, ServiceCategory, Signer, X402PayResult } from "./types.js";
 export { AbaPayError } from "./types.js";
+export { userAgent, SDK_VERSION } from "./userAgent.js";

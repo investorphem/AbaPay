@@ -66,7 +66,8 @@ def build_siwe_message(
 
 def _http_json(url: str, method: str, body: Optional[dict] = None, headers: Optional[dict] = None) -> dict:
     data = json.dumps(body).encode("utf-8") if body is not None else None
-    all_headers = {"Content-Type": "application/json"}
+    from .x402 import user_agent
+    all_headers = {"Content-Type": "application/json", "User-Agent": user_agent()}
     if headers:
         all_headers.update(headers)
     req = urllib.request.Request(url, data=data, headers=all_headers, method=method)

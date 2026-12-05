@@ -1,3 +1,4 @@
+import { userAgent } from "./userAgent.js";
 import { getAddress } from "viem";
 import { createSiweMessage } from "viem/siwe";
 import type { Signer } from "./types.js";
@@ -76,7 +77,7 @@ export class AbaPayAgent {
     // nonce from /api/auth/nonce, and states what's being approved, so the signature can't be
     // replayed or reused on another site. Same message the AbaPay app signs (src/lib/siwe.ts).
     const root = baseUrl.replace(/\/$/, "");
-    const nonceRes = await fetch(`${root}/api/auth/nonce?purpose=action`);
+    const nonceRes = await fetch(`${root}/api/auth/nonce?purpose=action`, { headers: { "User-Agent": userAgent() } });
     const nonceData = (await nonceRes.json().catch(() => ({}))) as { nonce?: string; message?: string };
     if (!nonceRes.ok || !nonceData.nonce) {
       throw new AbaPayError(nonceData.message || `Could not start wallet verification (HTTP ${nonceRes.status}).`);
@@ -101,6 +102,7 @@ export class AbaPayAgent {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
+        "User-Agent": userAgent(),
         "x-wallet-address": signer.address,
         "x-wallet-signature": signature,
         // base64 because a header can't carry the message's newlines.
@@ -139,7 +141,7 @@ export class AbaPayAgent {
     const self = this.selfAgent ? await selfAgentHeaders(this.selfAgent, { method: "POST", url, body }) : {};
     const res = await fetch(url, {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...self },
+      headers: { "Content-Type": "application/json", "User-Agent": userAgent(), ...self },
       body,
     });
     const data = (await res.json()) as McpCallResponse;
