@@ -22,6 +22,7 @@ import { recordPayerAfterResponse, clientInfoFromRequest } from '@/lib/payerIden
 import { withSelfAgent, currentSelfAgent } from '@/lib/selfAgent';
 import { getAgentPolicy, agentTerms, checkAgentCaps } from '@/lib/agentPolicy';
 import { MANUAL_BANK_SERVICE_ID } from '@/lib/bankPayouts';
+import { CNGN_SERVICE_ID, cngnPayoutAvailable } from '@/lib/cngnPayout';
 import { getActiveDiscountForService, computeDiscountNgn } from '@/lib/discounts';
 import { validateAccountRaw, getBanks } from '@/lib/monnify';
 import { electricityMeterType } from '@/lib/meterType';
@@ -471,6 +472,25 @@ async function handleX402Request(req: Request) {
       error: 'Bank transfers are available to agents with a verified Self Agent ID: sign the request with your Self agent key (x-self-agent-* headers). See docs.abapays.com → Self Agent ID. Nothing was charged.',
     }, { status: 403 });
   }
+  // A verified agent's naira sent as cNGN straight to a wallet: converted on Textile FX and delivered
+  // on chain (src/lib/cngnPayout.ts), when the operator has switched it on.
+  const isCngn = String(serviceCategory || '').toUpperCase() === 'CNGN';
+  const cngnOrder = isCngn && terms.verified && (await cngnPayoutAvailable());
+  if (isCngn && !cngnOrder && vendAmount !== null) {
+    return NextResponse.json({
+      x402Version: X402_RESPONSE_VERSION, success: false, retryable: false,
+      errorCode: terms.verified ? 'CNGN_UNAVAILABLE' : 'SELF_AGENT_REQUIRED',
+      error: terms.verified
+        ? 'cNGN transfers are switched off right now. Nothing was charged.'
+        : 'cNGN transfers are available to agents with a verified Self Agent ID: sign the request with your Self agent key (x-self-agent-* headers). See docs.abapays.com → Self Agent ID. Nothing was charged.',
+    }, { status: 403 });
+  }
+  if (cngnOrder && vendAmount !== null && !/^0x[0-9a-fA-F]{40}$/.test(String(billersCode || ''))) {
+    return NextResponse.json({
+      x402Version: X402_RESPONSE_VERSION, success: false, retryable: false, errorCode: 'MISSING_BILL_DETAILS',
+      error: "A cNGN transfer needs billersCode set to the recipient wallet's 0x address on Celo. Nothing was charged.",
+    }, { status: 400 });
+  }
   let bankName: string | null = null;
   let bankAccountName: string | null = null;
   const vtRequestId = getStrictRequestId();
@@ -564,7 +584,7 @@ async function handleX402Request(req: Request) {
     // 2026-11-20. Every caller pays the published price, facilitator fee included, unless it is a
     // verified agent and the operator has switched that perk on. A claim to be the web app counts
     // for nothing. Discounts use the same engine and caps as the web app, recorded on the row.
-    if (terms.discounts && !isBank) {
+    if (terms.discounts && !isBank && !isCngn) {
       const discountServiceKey = String(serviceCategory || '').toUpperCase().startsWith('INTL') ? 'INTERNATIONAL' : serviceCategory;
       const active = await getActiveDiscountForService(discountServiceKey || null);
       const d = await computeDiscountNgn(vendAmount, active, wallet_address, billersCode || phone || 'N/A');
@@ -880,7 +900,7 @@ async function handleX402Request(req: Request) {
   //     named one chain while the route could only settle on another;
   //   • (below, once the authorization is decoded) a signer other than the wallet the request
   //     names.
-  if (requestedChain !== chainKey || vendAmount === null || (!serviceID && !manualBank) || !billersCode || (manualBank && !variation_code)) {
+  if (requestedChain !== chainKey || vendAmount === null || (!serviceID && !manualBank && !cngnOrder) || !billersCode || (manualBank && !variation_code)) {
     return NextResponse.json({
       x402Version: X402_RESPONSE_VERSION,
       error: requestedChain !== chainKey
@@ -898,7 +918,9 @@ async function handleX402Request(req: Request) {
   // limits (checkWebPayment, src/lib/serviceRules.ts). Runs only once a payment is attached, so
   // discovery crawlers still get their 402 challenge; and before settlement, so a switched-off
   // service is refused with nothing charged instead of settled and refunded.
-  if (manualBank) {
+  if (cngnOrder) {
+    // No bill provider: the FX wallet's own limits apply when it converts (src/lib/cngnPayout.ts).
+  } else if (manualBank) {
     // The account must resolve to a real name before anything is charged, so the transfer reaches the
     // right person and a typo costs the agent nothing.
     const named = await validateAccountRaw(String(billersCode), String(variation_code), 10_000);
@@ -927,7 +949,7 @@ async function handleX402Request(req: Request) {
   // Outside-agent caps (src/lib/agentPolicy.ts): per order and per wallet per 24 hours, as the
   // operator set them; a verified agent may have higher ones, and its bank transfers have none.
   {
-    const caps = await checkAgentCaps({ terms, wallet: wallet_address, amountNgn: vendAmount, isBank: manualBank });
+    const caps = await checkAgentCaps({ terms, wallet: wallet_address, amountNgn: vendAmount, isBank: manualBank || cngnOrder });
     if (!caps.allowed) {
       return NextResponse.json({ x402Version: X402_RESPONSE_VERSION, error: caps.reason, errorCode: caps.code, retryable: false, accepts: [acceptEntry] }, { status: 400 });
     }
@@ -980,8 +1002,8 @@ async function handleX402Request(req: Request) {
   let intentRowId: string | null = null;
   let intentKey = '';
   const intentRowFields = {
-    service_category: serviceCategory || 'UNKNOWN', service_id: manualBank ? MANUAL_BANK_SERVICE_ID : (serviceID || 'UNKNOWN'),
-    variation_code: meterType ?? variation_code, network: manualBank ? (bankName || `BANK ${variation_code}`) : (network || 'UNKNOWN'), blockchain: chainKey,
+    service_category: serviceCategory || 'UNKNOWN', service_id: cngnOrder ? CNGN_SERVICE_ID : manualBank ? MANUAL_BANK_SERVICE_ID : (serviceID || 'UNKNOWN'),
+    variation_code: meterType ?? variation_code, network: cngnOrder ? 'cNGN' : manualBank ? (bankName || `BANK ${variation_code}`) : (network || 'UNKNOWN'), blockchain: chainKey,
     account_number: billersCode || phone || 'N/A', phone: phone || null,
     amount_naira: vendAmount, fee_naira: serviceFee, stamp_duty_ngn: stampDutyNgn,
     customer_name: manualBank ? bankAccountName : (customer_name || null), customer_address: customer_address || null,
@@ -1843,7 +1865,7 @@ async function handleX402Request(req: Request) {
   // existing missingBillDetails/payerMismatch checks don't cover (a real, correctly-shaped,
   // but WRONG account number).
   // A verified agent's bank transfer was name-checked before settlement and is never sent to VTpass.
-  const needsVerification = !isForeign && !manualBank && (
+  const needsVerification = !isForeign && !manualBank && !cngnOrder && (
     serviceCategory === 'ELECTRICITY' ||
     serviceCategory === 'BANK' ||
     (serviceCategory === 'EDUCATION' && serviceID === 'jamb') ||

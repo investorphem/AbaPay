@@ -2,7 +2,9 @@ import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/utils/supabase';
 import { verifyAdminRequest } from '@/utils/adminAuth';
 import { verifySignatureAcrossChains } from '@/utils/walletAuth';
-import { buildAgentPolicyMessage, CONFIRM_SIGNATURE_MAX_AGE_MS, type AgentPolicyForm } from '@/lib/adminActionMessages';
+import { buildAgentPolicyMessage, buildFxPolicyMessage, CONFIRM_SIGNATURE_MAX_AGE_MS, type AgentPolicyForm, type FxPolicyForm } from '@/lib/adminActionMessages';
+import { clearFxPolicyCache, FX_POLICY_COLUMNS } from '@/lib/cngnPayout';
+import { fxBalances } from '@/lib/textileFx';
 import { clearAgentPolicyCache, POLICY_COLUMNS } from '@/lib/agentPolicy';
 import { decodeProof, fromBytea, markBankPayoutPaid, PAYOUT_LIST_COLUMNS, refundBankPayout } from '@/lib/bankPayouts';
 
@@ -15,6 +17,7 @@ import { decodeProof, fromBytea, markBankPayoutPaid, PAYOUT_LIST_COLUMNS, refund
 // POST { policy, confirmSignature, confirmTimestamp }   save the switches and caps (fresh signature)
 // POST { payout: { id, action: 'paid', reference, proof?, note? } }   record a sent transfer
 // POST { payout: { id, action: 'refund', reason } }                   not sent: refund the agent
+// POST { fx, confirmSignature, confirmTimestamp }   Textile FX / cNGN switches and limits (fresh signature)
 
 export async function GET(req: Request) {
   const auth = await verifyAdminRequest(req);
@@ -29,13 +32,19 @@ export async function GET(req: Request) {
     return new Response(new Uint8Array(bytes), { headers: { 'Content-Type': mime, 'Cache-Control': 'private, no-store' } });
   }
 
-  const [{ data: settings, error }, awaiting, recent] = await Promise.all([
+  const [{ data: settings, error }, awaiting, recent, fxSettings, conversions, balances] = await Promise.all([
     supabaseAdmin.from('platform_settings').select(POLICY_COLUMNS).eq('id', 1).single(),
     supabaseAdmin.from('bank_payouts').select(PAYOUT_LIST_COLUMNS).eq('status', 'AWAITING').order('created_at', { ascending: true }),
     supabaseAdmin.from('bank_payouts').select(PAYOUT_LIST_COLUMNS).neq('status', 'AWAITING').order('created_at', { ascending: false }).limit(50),
+    supabaseAdmin.from('platform_settings').select(FX_POLICY_COLUMNS).eq('id', 1).single(),
+    supabaseAdmin.from('fx_conversions').select('id, purpose, recipient, cngn_amount, usd_sold, swap_tx, delivery_tx, status, error, created_at').order('created_at', { ascending: false }).limit(30),
+    fxBalances().catch(() => null),
   ]);
   if (error) return NextResponse.json({ success: false, message: 'Could not load the outside-agent settings (is migration 048 applied?).' }, { status: 500 });
-  return NextResponse.json({ success: true, settings, payouts: [...(awaiting.data || []), ...(recent.data || [])] });
+  return NextResponse.json({
+    success: true, settings, payouts: [...(awaiting.data || []), ...(recent.data || [])],
+    fx: { settings: fxSettings.data ?? null, wallet: balances, conversions: conversions.data || [] },
+  });
 }
 
 const capOrNull = (v: unknown): number | null | 'bad' => {
@@ -79,6 +88,24 @@ export async function POST(req: Request) {
     const { error } = await supabaseAdmin.from('platform_settings').update(policy).eq('id', 1);
     if (error) return NextResponse.json({ success: false, message: `Could not save: ${error.message}` }, { status: 500 });
     clearAgentPolicyCache();
+    return NextResponse.json({ success: true });
+  }
+
+  if (body.fx && typeof body.fx === 'object') {
+    const f = body.fx as Record<string, unknown>;
+    const fx: FxPolicyForm = {
+      fx_enabled: f.fx_enabled === true, cngn_payout_enabled: f.cngn_payout_enabled === true,
+      fx_max_usd_per_tx: Number(f.fx_max_usd_per_tx), fx_daily_cap_usd: Number(f.fx_daily_cap_usd),
+    };
+    if (!(fx.fx_max_usd_per_tx > 0) || !(fx.fx_daily_cap_usd > 0)) return NextResponse.json({ success: false, message: 'Both FX limits must be positive dollar amounts.' }, { status: 400 });
+    const ts = Number(body.confirmTimestamp);
+    if (!body.confirmSignature || !Number.isFinite(ts)) return NextResponse.json({ success: false, message: 'Missing wallet confirmation: please sign to save.' }, { status: 400 });
+    if (Date.now() - ts > CONFIRM_SIGNATURE_MAX_AGE_MS || ts > Date.now() + 60_000) return NextResponse.json({ success: false, message: 'Confirmation expired: please try again.' }, { status: 401 });
+    const valid = await verifySignatureAcrossChains(admin, buildFxPolicyMessage({ ...fx, timestamp: ts }), String(body.confirmSignature));
+    if (!valid) return NextResponse.json({ success: false, message: 'Signature does not match: nothing was saved.' }, { status: 401 });
+    const { error } = await supabaseAdmin.from('platform_settings').update(fx).eq('id', 1);
+    if (error) return NextResponse.json({ success: false, message: `Could not save: ${error.message}` }, { status: 500 });
+    clearFxPolicyCache();
     return NextResponse.json({ success: true });
   }
 

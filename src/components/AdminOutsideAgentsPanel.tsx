@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useCallback, useEffect, useState } from "react";
-import { Fingerprint, Landmark, Loader2, Save, Upload, Undo2, ExternalLink } from "lucide-react";
-import { buildAgentPolicyMessage, type AgentPolicyForm } from "@/lib/adminActionMessages";
+import { Fingerprint, Landmark, Loader2, Save, Upload, Undo2, ExternalLink, ArrowLeftRight } from "lucide-react";
+import { buildAgentPolicyMessage, buildFxPolicyMessage, type AgentPolicyForm, type FxPolicyForm } from "@/lib/adminActionMessages";
 
 // ⚡ ADMIN — OUTSIDE AGENTS (x402, MCP, A2A)
 //
@@ -21,6 +21,8 @@ type Payout = {
   account_number: string; account_name: string | null; amount_ngn: number; status: "AWAITING" | "PAID" | "REFUNDED";
   payout_reference: string | null; proof_mime: string | null; operator_note: string | null; paid_at: string | null; created_at: string;
 };
+
+type Conversion = { id: string; purpose: string; recipient: string; cngn_amount: number; usd_sold: number | null; swap_tx: string | null; delivery_tx: string | null; status: string; error: string | null; created_at: string };
 
 const EMPTY: AgentPolicyForm = {
   agent_ext_max_ngn_per_tx: null, agent_ext_daily_cap_ngn: null,
@@ -43,13 +45,16 @@ function readFile(file: File): Promise<string> {
 
 export function AdminOutsideAgentsPanel({ adminHeaders, onSignAdminAction }: Props) {
   const [form, setForm] = useState<AgentPolicyForm>(EMPTY);
+  const [fx, setFx] = useState<FxPolicyForm>({ fx_enabled: false, cngn_payout_enabled: false, fx_max_usd_per_tx: 200, fx_daily_cap_usd: 500 });
+  const [fxWallet, setFxWallet] = useState<{ address: string; usdt: number; cngn: number } | null>(null);
+  const [conversions, setConversions] = useState<Conversion[]>([]);
   const [payouts, setPayouts] = useState<Payout[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [paying, setPaying] = useState<Record<string, { reference: string; note: string; file: File | null }>>({});
 
-  const apply = useCallback((d: { success?: boolean; message?: string; settings?: Record<string, unknown>; payouts?: Payout[] }) => {
+  const apply = useCallback((d: { success?: boolean; message?: string; settings?: Record<string, unknown>; payouts?: Payout[]; fx?: { settings?: Record<string, unknown> | null; wallet?: { address: string; usdt: number; cngn: number } | null; conversions?: Conversion[] } }) => {
       if (!d.success) { setMsg(d.message || "Could not load."); return; }
       const s = d.settings || {};
       setForm({
@@ -61,6 +66,10 @@ export function AdminOutsideAgentsPanel({ adminHeaders, onSignAdminAction }: Pro
         verified_agent_bank_enabled: s.verified_agent_bank_enabled === true,
       });
       setPayouts(d.payouts || []);
+      const f = d.fx?.settings || {};
+      setFx({ fx_enabled: f.fx_enabled === true, cngn_payout_enabled: f.cngn_payout_enabled === true, fx_max_usd_per_tx: Number(f.fx_max_usd_per_tx) || 200, fx_daily_cap_usd: Number(f.fx_daily_cap_usd) || 500 });
+      setFxWallet(d.fx?.wallet ?? null);
+      setConversions(d.fx?.conversions || []);
       setLoaded(true);
   }, []);
 
@@ -71,6 +80,22 @@ export function AdminOutsideAgentsPanel({ adminHeaders, onSignAdminAction }: Pro
   const load = useCallback(() => fetchData().then(apply), [fetchData, apply]);
 
   useEffect(() => { fetchData().then(apply); }, [fetchData, apply]);
+
+  const saveFx = async () => {
+    setBusy(true); setMsg("");
+    try {
+      const timestamp = Date.now();
+      const sig = await onSignAdminAction(buildFxPolicyMessage({ ...fx, timestamp }));
+      if (!sig) return;
+      const res = await fetch("/api/admin/outside-agents", {
+        method: "POST", headers: { "Content-Type": "application/json", ...adminHeaders },
+        body: JSON.stringify({ fx, confirmSignature: sig, confirmTimestamp: timestamp }),
+      });
+      const d = await res.json();
+      setMsg(d.success ? "FX settings saved. Live within 30 seconds." : d.message || "Not saved.");
+      if (d.success) load();
+    } finally { setBusy(false); }
+  };
 
   const savePolicy = async () => {
     setBusy(true); setMsg("");
@@ -179,6 +204,46 @@ export function AdminOutsideAgentsPanel({ adminHeaders, onSignAdminAction }: Pro
         <button type="button" onClick={savePolicy} disabled={busy} className="px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-bold disabled:opacity-50 inline-flex items-center gap-2">
           {busy ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />} Sign &amp; save
         </button>
+      </div>
+
+      <div className="bg-[#111114] rounded-2xl border border-slate-800/60 p-5 space-y-3">
+        <h3 className="text-xs font-black uppercase tracking-widest text-slate-300 flex items-center gap-2"><ArrowLeftRight size={14} /> Naira as cNGN (Textile FX)</h3>
+        <p className="text-[10px] text-slate-500 leading-relaxed">
+          When on, the FX wallet buys the naira of each verified agent&apos;s transfer as cNGN on Textile FX: into the vault behind a bank transfer, or straight to the recipient&apos;s wallet for a cNGN transfer. The FX wallet holds a small USD₮ float you top up; it pays gas in USD₮.
+        </p>
+        {fxWallet ? (
+          <p className="text-xs text-slate-300">FX wallet <span className="font-mono">{fxWallet.address}</span> · <strong>{fxWallet.usdt.toLocaleString()} USD₮</strong> · {fxWallet.cngn.toLocaleString()} cNGN</p>
+        ) : (
+          <p className="text-xs text-amber-400">No FX wallet configured (FX_WALLET_PRIVATE_KEY, Celo mainnet). Conversions stay off until it is.</p>
+        )}
+        <label className="flex items-start gap-3 py-1 cursor-pointer">
+          <input type="checkbox" className="mt-1 accent-emerald-600" checked={fx.fx_enabled} onChange={(e) => setFx({ ...fx, fx_enabled: e.target.checked })} />
+          <span className="text-sm font-bold text-slate-100">Convert on Textile FX</span>
+        </label>
+        <label className="flex items-start gap-3 py-1 cursor-pointer">
+          <input type="checkbox" className="mt-1 accent-emerald-600" checked={fx.cngn_payout_enabled} onChange={(e) => setFx({ ...fx, cngn_payout_enabled: e.target.checked })} />
+          <span><span className="text-sm font-bold text-slate-100">cNGN transfers to wallets</span><span className="block text-[10px] text-slate-500">Verified agents can send naira as cNGN straight to a wallet (x402 serviceCategory &quot;CNGN&quot;, MCP send_cngn).</span></span>
+        </label>
+        <div className="grid sm:grid-cols-2 gap-3">
+          <div><label className="text-[10px] uppercase tracking-widest text-slate-500 font-bold">Max per conversion (USD)</label>
+            <input type="number" min={1} value={fx.fx_max_usd_per_tx} onChange={(e) => setFx({ ...fx, fx_max_usd_per_tx: Number(e.target.value) })} className="w-full mt-1 bg-[#1a1a1f] border border-slate-800/80 rounded-xl px-3 py-2 text-sm font-black text-slate-100" /></div>
+          <div><label className="text-[10px] uppercase tracking-widest text-slate-500 font-bold">Max per 24 hours (USD)</label>
+            <input type="number" min={1} value={fx.fx_daily_cap_usd} onChange={(e) => setFx({ ...fx, fx_daily_cap_usd: Number(e.target.value) })} className="w-full mt-1 bg-[#1a1a1f] border border-slate-800/80 rounded-xl px-3 py-2 text-sm font-black text-slate-100" /></div>
+        </div>
+        <button type="button" onClick={saveFx} disabled={busy} className="px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-bold disabled:opacity-50 inline-flex items-center gap-2"><Save size={14} /> Sign &amp; save FX</button>
+        {conversions.length > 0 && (
+          <details className="text-xs text-slate-400">
+            <summary className="cursor-pointer">Recent conversions ({conversions.length})</summary>
+            <div className="divide-y divide-slate-800 mt-2">
+              {conversions.map((c) => (
+                <div key={c.id} className="py-2 flex flex-wrap justify-between gap-2">
+                  <span>{naira(c.cngn_amount)} cNGN · {c.purpose === "CNGN_PAYOUT" ? "to wallet" : "to vault"} · <span className={c.status === "DELIVERED" ? "text-emerald-400" : c.status === "FAILED" ? "text-red-400" : "text-amber-400"}>{c.status}</span>{c.error ? ` · ${c.error}` : ""}</span>
+                  {c.delivery_tx && <a href={`https://celoscan.io/tx/${c.delivery_tx}`} target="_blank" rel="noopener noreferrer" className="text-emerald-400 underline">tx</a>}
+                </div>
+              ))}
+            </div>
+          </details>
+        )}
       </div>
 
       <div className="bg-[#111114] rounded-2xl border border-slate-800/60 p-5 space-y-3">

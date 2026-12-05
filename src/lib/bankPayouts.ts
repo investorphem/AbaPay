@@ -3,6 +3,8 @@ import { supabaseAdmin as supabase } from '@/utils/supabase';
 import { sendTelegramAlert } from '@/lib/telegram';
 import { enqueueRefund } from '@/lib/refunds';
 import type { VendInput, VendResult } from '@/lib/vend';
+import { after } from 'next/server';
+import { convertForOrder, getFxPolicy } from '@/lib/cngnPayout';
 
 // 🏦 BANK TRANSFERS FOR VERIFIED AGENTS.
 //
@@ -66,6 +68,7 @@ export async function queueBankPayout(input: VendInput): Promise<VendResult> {
     await supabase.from('transactions').update({ status: AWAITING_PAYOUT, api_response: 'Paid. Bank transfer queued.' })
       .eq('id', tx.id).eq('status', 'PROCESSING');
 
+    if (fresh) scheduleTreasuryConversion(tx);
     if (fresh) {
       await sendTelegramAlert(
         `🏦 *BANK PAYOUT TO SEND* (verified agent)\n` +
@@ -159,4 +162,18 @@ export async function refundBankPayout(p: { payoutId: string; reason: string; ad
     .eq('id', po.transaction_id).eq('status', AWAITING_PAYOUT).select('*').maybeSingle();
   if (tx) await refundOrder(tx as TxRow, reason);
   return { ok: true as const };
+}
+
+// The naira behind a bank transfer, bought as cNGN on Textile FX into the vault (src/lib/cngnPayout.ts),
+// when conversions are switched on. After the response, best-effort: a failed conversion never holds
+// up the bank transfer.
+function scheduleTreasuryConversion(tx: TxRow) {
+  const vault = process.env.NEXT_PUBLIC_ABAPAY_CELO_ADDRESS || process.env.NEXT_PUBLIC_ABAPAY_ADDRESS;
+  if (!vault || !/^0x[0-9a-fA-F]{40}$/.test(vault) || String(tx.blockchain || 'CELO').toUpperCase() !== 'CELO') return;
+  const work = async () => {
+    if (!(await getFxPolicy()).enabled) return;
+    const r = await convertForOrder({ transactionId: tx.id, purpose: 'BANK_TREASURY', recipient: vault as `0x${string}`, amountNgn: Number(tx.amount_naira) });
+    if (!r.ok) await sendTelegramAlert(`ℹ️ *Bank payout: cNGN conversion skipped*\n\`${tx.tx_hash}\`: ${r.reason}\nThe bank transfer is unaffected.`).catch(() => {});
+  };
+  try { after(work); } catch { void work(); }
 }

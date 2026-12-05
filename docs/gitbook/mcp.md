@@ -4,7 +4,7 @@
 **Local + remote** — the same protocol Claude and any MCP client speak.
 {% endhint %}
 
-13 tools over Streamable HTTP JSON-RPC. OAuth 2.1 is supported and preferred; an Agent Hub
+14 tools over Streamable HTTP JSON-RPC. OAuth 2.1 is supported and preferred; an Agent Hub
 API key remains the fallback for clients that can't do OAuth.
 
 ## Connect
@@ -21,7 +21,7 @@ API key remains the fallback for clients that can't do OAuth.
 
 Claude Desktop / Code: Settings → Connectors → Add custom connector → paste the URL above.
 
-## The 13 tools
+## The 14 tools
 
 | Tool | What it does |
 |---|---|
@@ -34,6 +34,7 @@ Claude Desktop / Code: Settings → Connectors → Add custom connector → past
 | `pay_bill` | Pay one bill — airtime, data, electricity, cable, education, international. |
 | `pay_bill_batch` | Up to 20 recipients under one PIN. |
 | `list_banks` | Nigerian banks and their `bank_code`, for bank transfers. No authentication. |
+| `send_cngn` | Send naira as cNGN straight to a wallet on Celo. **Agents with a verified [Self Agent ID](self-agent-id.md) only**; bought on Textile FX and delivered on chain. |
 | `pay_bank_transfer` | Send naira to a Nigerian bank account. **Agents with a verified [Self Agent ID](self-agent-id.md) only**; the account name is checked before anything is charged. |
 | `schedule_bill` | Recurring or delayed payments. |
 | `list_schedules` | What automations are currently set up. |

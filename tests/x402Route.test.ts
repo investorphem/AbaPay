@@ -663,3 +663,48 @@ describe('/api/pay/x402 — verified agents (Self Agent ID)', () => {
     expect((await pay(bill)).status).toBe(200);
   });
 });
+
+describe('/api/pay/x402 — cNGN transfers for verified agents', () => {
+  const VERIFIED = { present: true, status: 'verified', agentAddress: '0xAbC0000000000000000000000000000000000001', agentId: '205' };
+  const RECIPIENT = '0x1234567890abcdef1234567890abcdef12345678';
+  const cngn = { ...bill, serviceCategory: 'CNGN', serviceID: undefined, network: 'cNGN', billersCode: RECIPIENT, phone: undefined, nairaAmount: '1340' };
+  const fxOn = (over: Record<string, unknown> = {}) => { db.tables.platform_settings = [{ id: 1, exchange_rate: 1340, fx_enabled: true, cngn_payout_enabled: true, fx_max_usd_per_tx: 200, fx_daily_cap_usd: 500, ...over }]; };
+  beforeEach(async () => {
+    selfStatus = { present: false }; policyRow = {};
+    process.env.FX_WALLET_PRIVATE_KEY = `0x${'11'.repeat(32)}`;
+    (await import('@/lib/cngnPayout')).clearFxPolicyCache();
+  });
+
+  it('refuses an agent without a verified Self Agent ID before anything is signed', async () => {
+    fxOn();
+    const r = await pay(cngn, null);
+    expect(r.status).toBe(403);
+    expect(r.json.errorCode).toBe('SELF_AGENT_REQUIRED');
+  });
+
+  it('refuses a verified agent while cNGN transfers are switched off', async () => {
+    fxOn({ cngn_payout_enabled: false });
+    selfStatus = VERIFIED;
+    const r = await pay(cngn, null);
+    expect(r.json.errorCode).toBe('CNGN_UNAVAILABLE');
+  });
+
+  it('needs a 0x recipient wallet', async () => {
+    fxOn();
+    selfStatus = VERIFIED;
+    const r = await pay({ ...cngn, billersCode: '0123456789' }, null);
+    expect(r.status).toBe(400);
+    expect(r.json.error).toMatch(/0x address/);
+  });
+
+  it("records a verified agent's cNGN transfer and hands it to the cNGN payout, never a bill provider", async () => {
+    fxOn();
+    selfStatus = VERIFIED;
+    receipts[SETTLE_TX] = settledReceipt();
+    const r = await pay(cngn);
+    expect(r.status).toBe(200);
+    expect(intentRow()).toMatchObject({ service_id: 'abapay-cngn-payout', service_category: 'CNGN', network: 'cNGN', account_number: RECIPIENT, self_agent_id: '205' });
+    expect(executeVend).toHaveBeenCalledWith(expect.objectContaining({ serviceID: 'abapay-cngn-payout', billersCode: RECIPIENT }));
+    expect(verifyAccount).not.toHaveBeenCalled();
+  });
+});

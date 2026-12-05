@@ -6,6 +6,14 @@ test-tooling fixes are left out. Full history: [commits on
 GitHub](https://github.com/investorphem/AbaPay/commits/main).
 {% endhint %}
 
+## 2026-12-05
+
+* **Naira as cNGN for verified agents.** An agent with a verified [Self Agent ID](self-agent-id.md)
+  can send naira as cNGN straight to a wallet on Celo, over x402 (`serviceCategory: "CNGN"`) or MCP
+  (`send_cngn`). AbaPay buys exactly that many naira of cNGN on Textile FX and delivers it; the
+  conversion and delivery transactions come back with the payment status. A bank transfer's naira
+  can be bought as cNGN the same way. MCP now has 14 tools.
+
 ## 2026-11-21
 
 * **Self Agent ID decides what an agent gets.** Agents whose requests carry a verified
