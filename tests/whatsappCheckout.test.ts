@@ -59,41 +59,41 @@ describe('screens', () => {
 
 describe('DETAILS → CONFIRM: the order', () => {
   it('builds the engine’s order server-side, with the approved chain/token, and stores it against the chat', async () => {
-    const r = await ask('DETAILS', { service: 'DATA', provider: 'mtn-data', number: '+234 801 234 5678', plan: 'mtn-1gb' });
+    const r = await ask('DETAILS', { service: 'DATA', provider: 'mtn-data', number: '+234 803 555 0123', plan: 'mtn-1gb' });
     expect(r.screen).toBe('CONFIRM');
     expect(String(r.data.summary)).toMatch(/1GB Weekly Plan/);
     expect(db.tables.whatsapp_flow_orders[0]).toMatchObject({
       chat_id: CHAT, flow_token: TOKEN,
-      intent_data: { intent: 'VEND_DATA', provider: 'mtn-data', destination_account: '08012345678', variation_code: 'mtn-1gb', amount_ngn: 1000, chain: 'CELO', selected_token: 'USD₮', email_choice_made: true },
+      intent_data: { intent: 'VEND_DATA', provider: 'mtn-data', destination_account: '08035550123', variation_code: 'mtn-1gb', amount_ngn: 1000, chain: 'CELO', selected_token: 'USD₮', email_choice_made: true },
     });
   });
 
   it('verifies a meter with VTpass and carries the verified name into the order', async () => {
-    const r = await ask('DETAILS', { service: 'ELECTRICITY', provider: 'ikeja-electric', number: '45012345678', meter_type: 'prepaid', amount: '2000', phone: '08012345678' });
+    const r = await ask('DETAILS', { service: 'ELECTRICITY', provider: 'ikeja-electric', number: '45012345678', meter_type: 'prepaid', amount: '2000', phone: '08035550123' });
     expect(r.screen).toBe('CONFIRM');
     expect(verify).toHaveBeenCalledWith('ikeja-electric', '45012345678', 'prepaid');
-    expect(db.tables.whatsapp_flow_orders[0].intent_data).toMatchObject({ intent: 'ELECTRICITY', verified_name: 'ADA OBI', meter_type: 'prepaid', amount_ngn: 2000, phone: '08012345678' });
+    expect(db.tables.whatsapp_flow_orders[0].intent_data).toMatchObject({ intent: 'ELECTRICITY', verified_name: 'ADA OBI', meter_type: 'prepaid', amount_ngn: 2000, phone: '08035550123' });
   });
 
   it('stays on DETAILS with the reason when something is wrong', async () => {
     expect((await ask('DETAILS', { service: 'DATA', provider: 'mtn-data', number: '0801', plan: 'mtn-1gb' })).screen).toBe('DETAILS');
-    expect((await ask('DETAILS', { service: 'DATA', provider: 'mtn-data', number: '08012345678', plan: 'nope' })).data).toMatchObject({ has_error: true, error_message: 'Choose a plan.' });
-    expect((await ask('DETAILS', { service: 'ELECTRICITY', provider: 'ikeja-electric', number: '45012345678', amount: '100', phone: '08012345678' })).data).toMatchObject({ has_error: true });
+    expect((await ask('DETAILS', { service: 'DATA', provider: 'mtn-data', number: '08035550123', plan: 'nope' })).data).toMatchObject({ has_error: true, error_message: 'Choose a plan.' });
+    expect((await ask('DETAILS', { service: 'ELECTRICITY', provider: 'ikeja-electric', number: '45012345678', amount: '100', phone: '08035550123' })).data).toMatchObject({ has_error: true });
     verify.mockResolvedValueOnce({ success: false, message: 'Invalid meter' });
-    expect((await ask('DETAILS', { service: 'ELECTRICITY', provider: 'ikeja-electric', number: '45012345678', amount: '2000', phone: '08012345678' })).data).toMatchObject({ error_message: 'Invalid meter' });
+    expect((await ask('DETAILS', { service: 'ELECTRICITY', provider: 'ikeja-electric', number: '45012345678', amount: '2000', phone: '08035550123' })).data).toMatchObject({ error_message: 'Invalid meter' });
     expect(db.tables.whatsapp_flow_orders).toHaveLength(0);
   });
 });
 
 describe('claimFlowOrder / checkoutCompletion', () => {
   it('claims the stored order once', async () => {
-    await ask('DETAILS', { service: 'DATA', provider: 'mtn-data', number: '08012345678', plan: 'mtn-1gb' });
+    await ask('DETAILS', { service: 'DATA', provider: 'mtn-data', number: '08035550123', plan: 'mtn-1gb' });
     expect(await ck.claimFlowOrder(CHAT)).toMatchObject({ intent: 'VEND_DATA' });
     expect(await ck.claimFlowOrder(CHAT)).toBeNull();
   });
 
   it('ignores an expired order', async () => {
-    await ask('DETAILS', { service: 'DATA', provider: 'mtn-data', number: '08012345678', plan: 'mtn-1gb' });
+    await ask('DETAILS', { service: 'DATA', provider: 'mtn-data', number: '08035550123', plan: 'mtn-1gb' });
     db.tables.whatsapp_flow_orders[0].expires_at = new Date(Date.now() - 1000).toISOString();
     expect(await ck.claimFlowOrder(CHAT)).toBeNull();
   });

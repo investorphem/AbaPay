@@ -4,9 +4,9 @@ import { vtpassAdminError, vtpassDescription } from '@/lib/vtpassCodes';
 
 describe('networkForPhone', () => {
   it.each([
-    ['08145043264', 'mtn'], // the 2026-11-05 NIM order bought as Airtel
-    ['08168811821', 'mtn'],
-    ['09072297621', 'airtel'],
+    ['08145550123', 'mtn'], // 0814 is MTN (a 2026-11-05 NIM order was bought as Airtel)
+    ['08165550123', 'mtn'],
+    ['09075550123', 'airtel'],
     ['08051234567', 'glo'],
     ['09091234567', 'etisalat'],
     ['+2348031234567', 'mtn'],

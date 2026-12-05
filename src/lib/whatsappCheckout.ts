@@ -131,7 +131,7 @@ async function confirmOrRetry(chat: string, flowToken: string, d: Record<string,
 
   let phone = s.phone ? digits(d.phone) : account;
   if (phone.startsWith('234') && phone.length === 13) phone = `0${phone.slice(3)}`;
-  if (!/^0[789][01]\d{8}$/.test(phone)) return retry('Enter a valid Nigerian phone number, e.g. 08012345678.');
+  if (!/^0[789][01]\d{8}$/.test(phone)) return retry('Enter a valid Nigerian phone number, e.g. 0803XXXXXXX.');
 
   const email = String(d.email || '').trim();
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return retry('That email address doesn’t look right.');

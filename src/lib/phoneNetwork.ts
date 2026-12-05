@@ -2,7 +2,7 @@
 //
 // abapays.com (src/app/page.tsx) has always picked the airtime/data provider from the number. The
 // NIM mini app (src/app/nim/NimApp.tsx) didn't, so a customer could buy Airtel airtime for an MTN
-// number, which VTpass can only refuse (2026-11-05: 08145043264 as Airtel → 016 TRANSACTION FAILED,
+// number, which VTpass can only refuse (2026-11-05: 08145550123 as Airtel → 016 TRANSACTION FAILED,
 // a NIM refund). Both apps read this module so the lists can't drift apart.
 //
 // Ported numbers keep their old prefix, so this is a default the customer can still change, not a

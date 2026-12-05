@@ -23,6 +23,7 @@ import { withSelfAgent, currentSelfAgent } from '@/lib/selfAgent';
 import { getAgentPolicy, agentTerms, checkAgentCaps } from '@/lib/agentPolicy';
 import { MANUAL_BANK_SERVICE_ID } from '@/lib/bankPayouts';
 import { CNGN_SERVICE_ID, cngnPayoutAvailable } from '@/lib/cngnPayout';
+import { isExamplePhone, EXAMPLE_PHONE_MESSAGE } from '@/lib/examplePhone';
 import { getActiveDiscountForService, computeDiscountNgn } from '@/lib/discounts';
 import { validateAccountRaw, getBanks } from '@/lib/monnify';
 import { electricityMeterType } from '@/lib/meterType';
@@ -474,6 +475,14 @@ async function handleX402Request(req: Request) {
   }
   // A verified agent's naira sent as cNGN straight to a wallet: converted on Textile FX and delivered
   // on chain (src/lib/cngnPayout.ts), when the operator has switched it on.
+  // AbaPay's own example phone numbers are refused before anything is signed: agents copy examples,
+  // and airtime/data numbers can't be verified before payment (src/lib/examplePhone.ts).
+  {
+    const cat = String(serviceCategory || '').toUpperCase();
+    if ((cat === 'AIRTIME' || cat === 'DATA') && vendAmount !== null && (isExamplePhone(billersCode) || isExamplePhone(phone))) {
+      return NextResponse.json({ x402Version: X402_RESPONSE_VERSION, success: false, retryable: false, errorCode: 'EXAMPLE_NUMBER', error: EXAMPLE_PHONE_MESSAGE }, { status: 400 });
+    }
+  }
   const isCngn = String(serviceCategory || '').toUpperCase() === 'CNGN';
   const cngnOrder = isCngn && terms.verified && (await cngnPayoutAvailable());
   if (isCngn && !cngnOrder && vendAmount !== null) {
