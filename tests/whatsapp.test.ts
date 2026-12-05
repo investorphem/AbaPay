@@ -138,13 +138,13 @@ describe('isOutOfWindowError', () => {
  */
 describe('toTemplateParameter', () => {
   it('flattens the multi-line messages the scheduler actually produces', () => {
-    const real = '✅ *Paid automatically — MTN*\n\n₦1,000 (0.75 USDC)\n📱 08145043264\n\n_Check History shortly._';
+    const real = '✅ *Paid automatically — MTN*\n\n₦1,000 (0.75 USDC)\n📱 08145550123\n\n_Check History shortly._';
     const out = toTemplateParameter(real);
 
     expect(out).not.toMatch(/[\n\r\t]/);
     expect(out).not.toMatch(/ {4}/);
     // Paragraph breaks stay readable as separate thoughts rather than one run-on line.
-    expect(out).toContain('✅ *Paid automatically — MTN* — ₦1,000 (0.75 USDC) 📱 08145043264');
+    expect(out).toContain('✅ *Paid automatically — MTN* — ₦1,000 (0.75 USDC) 📱 08145550123');
   });
 
   it('collapses runs of spaces that would trip the 4-space rule', () => {

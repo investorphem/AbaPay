@@ -1,4 +1,5 @@
 import 'server-only';
+import { isExamplePhone, EXAMPLE_PHONE_HINT, EXAMPLE_PHONE_MESSAGE } from '@/lib/examplePhone';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 // ⚡ THE PARITY CONTRACT — the COMPLETE set of rules the web form enforces.
@@ -72,7 +73,8 @@ export function checkAccountNumber(intent: string, account: string, provider?: s
   switch (intent) {
     case 'VEND_AIRTIME':
       // frontend: accountNumber.length === 11 && startsWith("0")
-      if (!NG_PHONE_RE.test(a)) return fail('Nigerian numbers must be 11 digits and start with 0 — e.g. 08012345678.');
+      if (!NG_PHONE_RE.test(a)) return fail(`Nigerian numbers must be 11 digits and start with 0 — e.g. ${EXAMPLE_PHONE_HINT}.`);
+      if (isExamplePhone(a)) return fail(EXAMPLE_PHONE_MESSAGE);
       return { valid: true, missing: [] };
 
     case 'VEND_DATA':
@@ -83,7 +85,8 @@ export function checkAccountNumber(intent: string, account: string, provider?: s
         if (a.length < 5) return fail('That Spectranet account number looks too short (at least 5 characters).');
         return { valid: true, missing: [] };
       }
-      if (!NG_PHONE_RE.test(a)) return fail('Nigerian numbers must be 11 digits and start with 0 — e.g. 08012345678.');
+      if (!NG_PHONE_RE.test(a)) return fail(`Nigerian numbers must be 11 digits and start with 0 — e.g. ${EXAMPLE_PHONE_HINT}.`);
+      if (isExamplePhone(a)) return fail(EXAMPLE_PHONE_MESSAGE);
       return { valid: true, missing: [] };
 
     case 'ELECTRICITY':

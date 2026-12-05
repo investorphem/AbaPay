@@ -191,7 +191,9 @@ async function executeVendImpl(input: VendInput): Promise<VendResult> {
   const baseUrl = appMode === 'live' ? 'https://vtpass.com/api' : 'https://sandbox.vtpass.com/api';
 
   const safeAmount = isForeign ? parseFloat(String(foreignAmount || '1')) : vendAmount;
-  const safePhone = isForeign ? '08168811821' : (phone || billersCode);
+  // International top-ups need a Nigerian contact phone for VTpass; it is set in the environment
+  // (VTPASS_CONTACT_PHONE), never written in the code.
+  const safePhone = isForeign ? (process.env.VTPASS_CONTACT_PHONE || '') : (phone || billersCode);
 
   // Only the fields this bill type needs are set below; JSON.stringify drops the undefined ones.
   const vtpassPayload: Record<string, string | number | null | undefined> = {

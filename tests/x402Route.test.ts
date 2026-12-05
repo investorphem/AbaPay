@@ -119,7 +119,7 @@ const { reconcileX402Intents } = await import('@/lib/reconcileX402');
 const { cleanupStalePreflights } = await import('@/lib/cleanupPreflights');
 
 const bill = {
-  serviceID: 'mtn', serviceCategory: 'AIRTIME', network: 'MTN', billersCode: '08012345678', phone: '08012345678',
+  serviceID: 'mtn', serviceCategory: 'AIRTIME', network: 'MTN', billersCode: '08035550123', phone: '08035550123',
   nairaAmount: '1340', token: 'USDC', wallet_address: PAYER, blockchain: 'CELO', variation_code: 'none', email: 'payer@example.com',
 };
 
@@ -706,5 +706,15 @@ describe('/api/pay/x402 — cNGN transfers for verified agents', () => {
     expect(intentRow()).toMatchObject({ service_id: 'abapay-cngn-payout', service_category: 'CNGN', network: 'cNGN', account_number: RECIPIENT, self_agent_id: '205' });
     expect(executeVend).toHaveBeenCalledWith(expect.objectContaining({ serviceID: 'abapay-cngn-payout', billersCode: RECIPIENT }));
     expect(verifyAccount).not.toHaveBeenCalled();
+  });
+});
+
+describe('/api/pay/x402 — example phone numbers', () => {
+  it("refuses AbaPay's docs example number before anything is signed or charged", async () => {
+    const r = await pay({ ...bill, billersCode: '08012345678', phone: '08012345678' }, null);
+    expect(r.status).toBe(400);
+    expect(r.json.errorCode).toBe('EXAMPLE_NUMBER');
+    expect(facilitatorCalls).toBe(0);
+    expect(db.tables.transactions).toHaveLength(0);
   });
 });

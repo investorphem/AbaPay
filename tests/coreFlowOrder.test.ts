@@ -40,7 +40,7 @@ const { POST } = await import('@/app/api/deai/core/route');
 
 const CHAT = '2348012345678';
 const order = () => ({
-  intent: 'VEND_DATA', provider: 'mtn-data', provider_label: 'MTN Data', destination_account: '08012345678', phone: '08012345678',
+  intent: 'VEND_DATA', provider: 'mtn-data', provider_label: 'MTN Data', destination_account: '08035550123', phone: '08035550123',
   variation_code: 'mtn-1gb', variation_label: '1GB Weekly Plan', amount_ngn: 1000, chain: 'CELO', selected_token: 'USD₮',
   email: null, email_choice_made: true, pin_attempts: 0, source: 'whatsapp_flow',
 });
@@ -64,7 +64,7 @@ describe('flow_order', () => {
     expect(parseIntent).not.toHaveBeenCalled();
     expect(body.action).toBe('REPLY');
     const session = db.tables.deai_sessions.find((s) => s.chat_id === CHAT);
-    expect(session).toMatchObject({ status: 'AWAITING_PIN', intent_data: { intent: 'VEND_DATA', variation_code: 'mtn-1gb', destination_account: '08012345678' } });
+    expect(session).toMatchObject({ status: 'AWAITING_PIN', intent_data: { intent: 'VEND_DATA', variation_code: 'mtn-1gb', destination_account: '08035550123' } });
   });
 
   it('says the form expired when there is no stored order', async () => {

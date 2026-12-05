@@ -2416,7 +2416,7 @@ async function handleCore(req: Request, ctx: HumanizeCtx): Promise<NextResponse>
             // isolation, with zero memory of the conversation. Mid-flow (session status
             // AWAITING_DETAILS — we've already committed to an intent and are just collecting
             // the remaining fields), a stray follow-up like a bare phone number would get
-            // freshly (mis)classified — e.g. "08168811821" alone read as a new VEND_DATA
+            // freshly (mis)classified — e.g. "0803XXXXXXX" alone read as a new VEND_DATA
             // request — and silently overwrite the REAL, already-in-progress intent (the
             // user's actual ELECTRICITY request), abandoning it entirely. Worse, the same
             // unconditional overwrite clobbered destination_account (the meter number already
@@ -2481,7 +2481,7 @@ async function handleCore(req: Request, ctx: HumanizeCtx): Promise<NextResponse>
             if (selfReference) {
                 // wa_id is E.164 without "+" (e.g. "2348168811821") — the network-prefix
                 // detection below (extractEntities / the AI's own inference) expects the
-                // local format Nigerians actually use ("08168811821").
+                // local format Nigerians actually use ("0803XXXXXXX").
                 const waId = String(platform_id || '');
                 const localNumber = waId.startsWith('234') && waId.length === 13 ? `0${waId.slice(3)}` : waId;
                 intentData.destination_account = localNumber;
@@ -3351,7 +3351,7 @@ async function handleCore(req: Request, ctx: HumanizeCtx): Promise<NextResponse>
 
     // 🔴 THE "PRODUCT DOES NOT EXIST" BUG: the AI infers a phone network from ANY number in
     // the message (it's told to), including the CONTACT phone on an electricity request. So
-    // "buy electric for my meter ... 08168811821" came back with provider "MTN" — a telecom
+    // "buy electric for my meter ... 62018834590" came back with provider "MTN" — a telecom
     // network, never a valid electricity disco or cable provider. That wrong value then
     // bypassed the disco picker below (which only fires when provider is empty), and the
     // request failed at VTpass ("PRODUCT DOES NOT EXIST") trying to verify a meter against a

@@ -8,6 +8,11 @@ GitHub](https://github.com/investorphem/AbaPay/commits/main).
 
 ## 2026-12-05
 
+* **Example phone numbers are refused before anything is charged.** The sample numbers in these
+  docs (such as `08012345678`), and obvious placeholders like `08011111111`, are refused on x402
+  (`EXAMPLE_NUMBER`), MCP and chat, with a message saying so. An agent that copies an example no
+  longer pays for it. Error messages no longer suggest a sample number.
+
 * **Naira as cNGN for verified agents.** An agent with a verified [Self Agent ID](self-agent-id.md)
   can send naira as cNGN straight to a wallet on Celo, over x402 (`serviceCategory: "CNGN"`) or MCP
   (`send_cngn`). AbaPay buys exactly that many naira of cNGN on Textile FX and delivers it; the
