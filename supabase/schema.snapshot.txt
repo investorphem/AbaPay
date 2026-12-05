@@ -109,6 +109,19 @@ column fulfilment_jobs.next_run_at timestamp with time zone not null default (no
 column fulfilment_jobs.status text not null default 'queued'::text
 column fulfilment_jobs.transaction_id uuid not null
 column fulfilment_jobs.updated_at timestamp with time zone not null default now()
+column fx_conversions.cngn_amount numeric not null
+column fx_conversions.created_at timestamp with time zone not null default now()
+column fx_conversions.delivery_tx text
+column fx_conversions.error text
+column fx_conversions.id uuid not null default gen_random_uuid()
+column fx_conversions.purpose text not null
+column fx_conversions.recipient text not null
+column fx_conversions.rfq_id text
+column fx_conversions.status text not null default 'PENDING'::text
+column fx_conversions.swap_tx text
+column fx_conversions.transaction_id uuid not null
+column fx_conversions.updated_at timestamp with time zone not null default now()
+column fx_conversions.usd_sold numeric
 column idempotency_keys.created_at timestamp with time zone not null default now()
 column idempotency_keys.expires_at timestamp with time zone not null
 column idempotency_keys.key text not null
@@ -182,8 +195,12 @@ column platform_settings.agent_ext_daily_cap_ngn numeric
 column platform_settings.agent_ext_max_ngn_per_tx numeric
 column platform_settings.agent_max_ngn_per_tx numeric not null default 50000
 column platform_settings.ai_chat_enabled boolean not null default true
+column platform_settings.cngn_payout_enabled boolean not null default false
 column platform_settings.discount_fraud_flagging_enabled boolean not null default true
 column platform_settings.exchange_rate numeric not null
+column platform_settings.fx_daily_cap_usd numeric not null default 500
+column platform_settings.fx_enabled boolean not null default false
+column platform_settings.fx_max_usd_per_tx numeric not null default 200
 column platform_settings.id integer not null
 column platform_settings.kill_switches jsonb default '{"BANK": true, "CABLE": true, "AIRTIME": true, "INTERNET": true, "EDUCATION": true, "ELECTRICITY": true, "MASTER_INTERNATIONAL": true}'::jsonb
 column platform_settings.nim_discount_enabled boolean not null default false
@@ -371,6 +388,12 @@ constraint fulfilment_jobs.fulfilment_jobs_pkey PRIMARY KEY (id)
 constraint fulfilment_jobs.fulfilment_jobs_status_check CHECK ((status = ANY (ARRAY['queued'::text, 'running'::text, 'done'::text, 'needs_review'::text])))
 constraint fulfilment_jobs.fulfilment_jobs_transaction_id_fkey FOREIGN KEY (transaction_id) REFERENCES transactions(id) ON DELETE CASCADE
 constraint fulfilment_jobs.fulfilment_jobs_transaction_id_key UNIQUE (transaction_id)
+constraint fx_conversions.fx_conversions_cngn_amount_check CHECK ((cngn_amount > (0)::numeric))
+constraint fx_conversions.fx_conversions_pkey PRIMARY KEY (id)
+constraint fx_conversions.fx_conversions_purpose_check CHECK ((purpose = ANY (ARRAY['BANK_TREASURY'::text, 'CNGN_PAYOUT'::text])))
+constraint fx_conversions.fx_conversions_status_check CHECK ((status = ANY (ARRAY['PENDING'::text, 'SWAPPED'::text, 'DELIVERED'::text, 'FAILED'::text])))
+constraint fx_conversions.fx_conversions_transaction_id_fkey FOREIGN KEY (transaction_id) REFERENCES transactions(id) ON DELETE RESTRICT
+constraint fx_conversions.fx_conversions_transaction_id_key UNIQUE (transaction_id)
 constraint idempotency_keys.idempotency_keys_pkey PRIMARY KEY (scope, key)
 constraint idempotency_keys.idempotency_keys_status_check CHECK ((status = ANY (ARRAY['IN_PROGRESS'::text, 'DONE'::text])))
 constraint mcp_oauth_clients.mcp_oauth_clients_pkey PRIMARY KEY (client_id)
@@ -394,6 +417,8 @@ constraint payment_client_info.payment_client_info_pkey PRIMARY KEY (transaction
 constraint payment_client_info.payment_client_info_transaction_id_fkey FOREIGN KEY (transaction_id) REFERENCES transactions(id) ON DELETE CASCADE
 constraint platform_settings.platform_settings_agent_ext_daily_cap_ngn_check CHECK ((agent_ext_daily_cap_ngn > (0)::numeric))
 constraint platform_settings.platform_settings_agent_ext_max_ngn_per_tx_check CHECK ((agent_ext_max_ngn_per_tx > (0)::numeric))
+constraint platform_settings.platform_settings_fx_daily_cap_usd_check CHECK ((fx_daily_cap_usd > (0)::numeric))
+constraint platform_settings.platform_settings_fx_max_usd_per_tx_check CHECK ((fx_max_usd_per_tx > (0)::numeric))
 constraint platform_settings.platform_settings_nim_discount_percent_check CHECK (((nim_discount_percent >= (0)::numeric) AND (nim_discount_percent < (100)::numeric)))
 constraint platform_settings.platform_settings_pkey PRIMARY KEY (id)
 constraint platform_settings.platform_settings_verified_agent_daily_cap_ngn_check CHECK ((verified_agent_daily_cap_ngn > (0)::numeric))
@@ -461,6 +486,7 @@ grant DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE on discount_exclus
 grant DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE on fulfilment_jobs to anon
 grant DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE on fulfilment_jobs to authenticated
 grant DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE on fulfilment_jobs to service_role
+grant DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE on fx_conversions to service_role
 grant DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE on idempotency_keys to anon
 grant DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE on idempotency_keys to authenticated
 grant DELETE,INSERT,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE on idempotency_keys to service_role
@@ -558,6 +584,9 @@ index discount_exclusions.idx_discount_exclusions_campaign CREATE INDEX idx_disc
 index fulfilment_jobs.fulfilment_jobs_due_idx CREATE INDEX fulfilment_jobs_due_idx ON public.fulfilment_jobs USING btree (status, next_run_at)
 index fulfilment_jobs.fulfilment_jobs_pkey CREATE UNIQUE INDEX fulfilment_jobs_pkey ON public.fulfilment_jobs USING btree (id)
 index fulfilment_jobs.fulfilment_jobs_transaction_id_key CREATE UNIQUE INDEX fulfilment_jobs_transaction_id_key ON public.fulfilment_jobs USING btree (transaction_id)
+index fx_conversions.fx_conversions_created_idx CREATE INDEX fx_conversions_created_idx ON public.fx_conversions USING btree (created_at)
+index fx_conversions.fx_conversions_pkey CREATE UNIQUE INDEX fx_conversions_pkey ON public.fx_conversions USING btree (id)
+index fx_conversions.fx_conversions_transaction_id_key CREATE UNIQUE INDEX fx_conversions_transaction_id_key ON public.fx_conversions USING btree (transaction_id)
 index idempotency_keys.idempotency_keys_expires_at_idx CREATE INDEX idempotency_keys_expires_at_idx ON public.idempotency_keys USING btree (expires_at)
 index idempotency_keys.idempotency_keys_pkey CREATE UNIQUE INDEX idempotency_keys_pkey ON public.idempotency_keys USING btree (scope, key)
 index mcp_oauth_clients.mcp_oauth_clients_pkey CREATE UNIQUE INDEX mcp_oauth_clients_pkey ON public.mcp_oauth_clients USING btree (client_id)
@@ -620,6 +649,7 @@ table deai_sessions rls=t
 table discount_campaigns rls=t
 table discount_exclusions rls=t
 table fulfilment_jobs rls=t
+table fx_conversions rls=t
 table idempotency_keys rls=t
 table mcp_oauth_clients rls=t
 table mcp_oauth_codes rls=t

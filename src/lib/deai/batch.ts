@@ -154,7 +154,10 @@ export async function executeAgentPayment(params: {
   // and keep campaign discounts as before.
   const outsideAgent = sourceChannel === 'MCP' || sourceChannel === 'A2A';
   const terms = outsideAgent ? agentTerms(currentSelfAgent(), await getAgentPolicy()) : null;
-  const activeDiscount = !terms || terms.discounts ? await getActiveDiscountForService(item.serviceCategory) : null;
+  // Money transfers (bank, cNGN) never take a campaign discount: a campaign that applies to every
+  // service would otherwise cut the price of sending money.
+  const isTransfer = item.serviceCategory === 'BANK' || item.serviceCategory === 'CNGN';
+  const activeDiscount = !isTransfer && (!terms || terms.discounts) ? await getActiveDiscountForService(item.serviceCategory) : null;
   const { discountNgn, discountPhone } = await computeDiscountNgn(item.amountNgn, activeDiscount, userWallet, item.billersCode);
   // ⚡ RECONCILED WITH x402 — this used to charge exactly item.amountNgn/exchangeRate, no fee at
   // all, while /api/pay/x402 charged (vendAmount + serviceFee)/rate for the identical service

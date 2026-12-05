@@ -118,6 +118,20 @@ export const TOOLS: ToolDef[] = [
     ],
   },
   {
+    name: "send_cngn",
+    title: "Send cNGN",
+    access: "destructive",
+    description: "Send naira as cNGN straight to a wallet on Celo, paid from the linked wallet. Agents with a verified Self Agent ID only; the naira is bought on Textile FX and delivered on chain.",
+    params: [
+      { name: "api_key", type: "string", required: false, description: "Not needed over OAuth." },
+      { name: "pin", type: "string", required: true, description: "Required on every payment." },
+      { name: "idempotency_key", type: "string", required: false, description: "Retrying with the same key never pays twice." },
+      { name: "recipient_wallet", type: "string", required: true, description: "The recipient's 0x address on Celo." },
+      { name: "amount_ngn", type: "number", required: true, description: "Whole naira, at least 100." },
+      { name: "token", type: "string", required: false, description: "Stablecoin to pay with on Celo." },
+    ],
+  },
+  {
     name: "pay_bill",
     title: "Pay Bill",
     access: "destructive",

@@ -14,6 +14,7 @@ import { pointsForPayment } from '@/lib/points';
 import { errorMessage } from '@/lib/errors';
 import type { TransactionRow } from '@/lib/rows';
 import { isManualBankOrder, queueBankPayout } from '@/lib/bankPayouts';
+import { isCngnOrder, deliverCngnOrder } from '@/lib/cngnPayout';
 import { vendInputFromRow } from '@/lib/vendInput';
 
 const resend = new Resend(process.env.RESEND_API_KEY || 're_dummy_key_for_build');
@@ -123,6 +124,14 @@ export async function reconcileStuckRow(record: TransactionRow, baseUrl: string)
     if (isManualBankOrder(record.service_id)) {
       if (record.status === 'PROCESSING' && !String(record.tx_hash || '').startsWith('preflight_')) {
         await queueBankPayout(vendInputFromRow(record, { txHash: String(record.tx_hash), explorerUrl: '', baseRate: 0 }));
+      }
+      return 'resolved_elsewhere';
+    }
+    // A verified agent's cNGN transfer: retried by the payout module (delivery only, once it has
+    // swapped), never requeried at a bill provider (src/lib/cngnPayout.ts).
+    if (isCngnOrder(record.service_id)) {
+      if (record.status === 'PROCESSING' && !String(record.tx_hash || '').startsWith('preflight_')) {
+        await deliverCngnOrder(vendInputFromRow(record, { txHash: String(record.tx_hash), explorerUrl: '', baseRate: 0 }));
       }
       return 'resolved_elsewhere';
     }

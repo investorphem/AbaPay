@@ -82,6 +82,7 @@ app pay. Only an agent whose request is `verified` gets them; any other status (
 | | Verified agent | Any other agent |
 |---|---|---|
 | Bank transfers to Nigerian accounts | ✅ Any amount, when switched on | ❌ Refused, nothing charged |
+| Naira as cNGN to a wallet | ✅ When switched on | ❌ Refused, nothing charged |
 | Discount campaigns | ✅ When switched on | — |
 | x402 facilitator fee ($0.001) | Waived when switched on | Paid |
 | Per-order and daily limits | Higher (or none) when switched on | AbaPay's agent limits |
@@ -124,6 +125,32 @@ on a request signed with the Self headers.
 
 If a transfer can't be sent (for example the bank account was closed), the payment is refunded
 to the paying wallet and the status says so.
+
+## Naira as cNGN, to a wallet
+
+A verified agent can also send naira as **cNGN** (the naira stablecoin on Celo) straight to a
+wallet. It pays in USD₮, USDC or USA₮ like any other bill; AbaPay buys exactly that many naira of
+cNGN on [Textile FX](https://fx-docs.textilecredit.com) and sends it to the recipient on Celo. One
+cNGN is one naira, so the recipient gets the amount you asked for.
+
+**x402:** `POST /api/pay/x402` with the Self headers and
+
+{% code title="cNGN transfer body" %}
+```json
+{ "serviceCategory": "CNGN", "billersCode": "0x…recipient wallet", "nairaAmount": 25000,
+  "wallet_address": "0x…", "blockchain": "CELO", "token": "USDC" }
+```
+{% endcode %}
+
+**MCP:** `send_cngn` with `recipient_wallet`, `amount_ngn` and the PIN, on a request signed with
+the Self headers.
+
+The price includes AbaPay's ₦100 transfer fee. Once delivered, the order is `SUCCESS`, and
+`GET /api/agent/payout?tx=<0x hash>` (signed with the same Self key) or MCP `get_payment_status`
+gives the Textile FX conversion and the cNGN delivery transactions. If the naira can't be bought
+(for example no quote is available), the payment is refunded to the paying wallet. A bank
+transfer's naira is bought as cNGN on Textile FX the same way, when AbaPay has conversions
+switched on.
 
 ## Every case, and what happens
 

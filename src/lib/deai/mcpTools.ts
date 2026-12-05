@@ -2,6 +2,7 @@ import 'server-only';
 import { supabaseAdmin } from '@/utils/supabase';
 import { rateLimit } from '@/lib/rateLimit';
 import { isManualBankOrder, fromBytea, MANUAL_BANK_SERVICE_ID } from '@/lib/bankPayouts';
+import { CNGN_SERVICE_ID, cngnPayoutAvailable, isCngnOrder } from '@/lib/cngnPayout';
 import { getBanks, validateAccountRaw } from '@/lib/monnify';
 import { getAgentPolicy, agentTerms } from '@/lib/agentPolicy';
 import { currentSelfAgent } from '@/lib/selfAgent';
@@ -304,6 +305,25 @@ export const TOOLS = [
       additionalProperties: false,
     },
     annotations: { title: 'Pay Bank Transfer', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
+  },
+  {
+    name: 'send_cngn',
+    title: 'Send cNGN',
+    description: 'Send naira as cNGN (the Nigerian naira stablecoin on Celo) straight to a wallet, paid from the linked wallet. ONLY for agents with a verified Self Agent ID: sign the request with the Self agent key (x-self-agent-* headers), otherwise it is refused before anything is charged. The naira is bought on Textile FX and sent on Celo; the result gives the transaction. ALWAYS requires the PIN — ask the human every time. Money moves for real.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        api_key: { type: 'string', description: 'AbaPay MCP API key. NOT needed when the connector is authorized via OAuth — omit it entirely in that case.' },
+        pin: { type: 'string', description: 'The PIN set when the API key was created. Required on EVERY payment — ask the human for it each time.' },
+        idempotency_key: { type: 'string', description: 'Optional, strongly recommended: a unique id for THIS transfer (8-128 chars). Retrying with the same key returns the first result instead of paying again.' },
+        recipient_wallet: { type: 'string', description: 'The recipient\'s 0x wallet address on Celo.' },
+        amount_ngn: { type: 'number', description: 'Naira to send as cNGN (whole naira, at least 100).' },
+        token: { type: 'string', description: 'Optional stablecoin to pay with on Celo (e.g. "USDC", "USDT"). Defaults to the one approved when the key was created.' },
+      },
+      required: ['pin', 'recipient_wallet', 'amount_ngn'],
+      additionalProperties: false,
+    },
+    annotations: { title: 'Send cNGN', readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
   },
   {
     name: 'pay_bill',
@@ -795,7 +815,16 @@ async function callGetPaymentStatus(args: Record<string, unknown>, oauthIdentity
     }
   }
 
-  if (t.status === 'SUCCESS' && t.purchased_code && !isManualBankOrder(t.service_id)) lines.push('The token/PIN for this purchase is in the AbaPay app\'s History tab.');
+  // A verified agent's cNGN transfer: the Textile FX conversion and the on-chain delivery.
+  if (isCngnOrder(t.service_id)) {
+    const { data: conv } = await supabaseAdmin.from('fx_conversions').select('status, swap_tx, delivery_tx').eq('transaction_id', t.id).maybeSingle();
+    const c = conv as { status: string; swap_tx: string | null; delivery_tx: string | null } | null;
+    lines.push(`Recipient wallet: ${t.account_number}`);
+    if (c?.swap_tx) lines.push(`Converted on Textile FX: ${explorerBaseFor('CELO')}/tx/${c.swap_tx}`);
+    if (c?.status === 'DELIVERED' && c.delivery_tx) lines.push(`cNGN delivered: ${explorerBaseFor('CELO')}/tx/${c.delivery_tx}`);
+  }
+
+  if (t.status === 'SUCCESS' && t.purchased_code && !isManualBankOrder(t.service_id) && !isCngnOrder(t.service_id)) lines.push('The token/PIN for this purchase is in the AbaPay app\'s History tab.');
 
   return textResult(lines.join('\n'));
 }
@@ -1193,6 +1222,77 @@ async function callPayBankTransfer(args: Record<string, unknown>, oauthIdentity:
       `Bank transfer queued: ₦${amountNgn.toLocaleString()} to ${accountName}, ${bankName} ${accountNumber}.`,
       `Reference: ${result.txHash}`,
       'Call get_payment_status with this reference to read the transfer reference and receipt once it is sent. Do not pay again.',
+    ].join('\n'));
+  }
+  return errorResult(result.message || 'The transfer could not be paid.');
+}
+
+// A verified agent's naira sent as cNGN to a wallet: paid from the agent allowance like pay_bill, then
+// bought on Textile FX and delivered on chain by executeVend (src/lib/cngnPayout.ts). Celo only.
+async function callSendCngn(args: Record<string, unknown>, oauthIdentity: McpIdentity | null) {
+  const pin = String(args?.pin || '').trim();
+  const recipient = String(args?.recipient_wallet || '').trim();
+  const amountNgn = Math.round(Number(args?.amount_ngn));
+  const tokenOverride = canonicalTokenSymbol(args?.token as string | undefined) ?? null;
+
+  const resolvedFirst = await resolveIdentity(args, oauthIdentity);
+  if ('error' in resolvedFirst && resolvedFirst.error === 'missing') return NEEDS_AUTH;
+
+  const terms = agentTerms(currentSelfAgent(), await getAgentPolicy());
+  if (!terms.verified) {
+    return errorResult('cNGN transfers are only available to agents with a verified Self Agent ID. Sign this request with your Self agent key (x-self-agent-address, x-self-agent-signature, x-self-agent-timestamp); see docs.abapays.com → Self Agent ID. Nothing was charged.');
+  }
+  if (!(await cngnPayoutAvailable())) return errorResult('cNGN transfers are switched off right now. Nothing was charged.');
+
+  if (!/^\d{4,6}$/.test(pin)) return errorResult('pin must be 4-6 digits.');
+  if (!/^0x[0-9a-fA-F]{40}$/.test(recipient)) return errorResult('recipient_wallet must be a 0x wallet address on Celo.');
+  if (!Number.isFinite(amountNgn) || amountNgn < 100) return errorResult('amount_ngn must be at least ₦100.');
+
+  if ('error' in resolvedFirst) return errorResult(INVALID_KEY_MSG);
+  const identity = resolvedFirst.identity;
+
+  const pinGate = await checkPinAllowed(identity.id);
+  if (!pinGate.allowed) return errorResult(pinGate.message || 'Locked — too many incorrect PINs.');
+  if (!verifyPin(pin, identity.pin_hash)) {
+    const fail = await recordPinFailure(identity.id, identity.wallet_address, 'MCP', pinGate);
+    return errorResult(fail.message || 'Incorrect PIN.');
+  }
+  await clearPinFailures(identity.id);
+
+  const rateLimited = await checkSpendRateLimit(identity, 'pay_bill', 10, 60);
+  if (rateLimited) return rateLimited;
+
+  // The master agent switch applies; the FX wallet's own limits apply when it converts.
+  const spendGate = await checkAgentSpendAllowed(supabaseAdmin, identity.wallet_address, amountNgn, { caps: { maxNgnPerTx: null, dailyCapNgn: null } });
+  if (!spendGate.allowed) return errorResult(spendGate.reason || 'Agent payments are currently disabled.');
+
+  const rules = await getServiceRules();
+  const rate = rules.exchangeRate;
+  const chain = 'CELO';
+  const chainTokens = tokensForChain(chain);
+  const tokenSymbol = tokenOverride && chainTokens.includes(tokenOverride) ? tokenOverride : (identity.approved_token && chainTokens.includes(identity.approved_token) ? identity.approved_token : 'USD₮');
+  const serviceFee = computeServiceFee('CNGN');
+
+  const capacity = await checkAutonomousCapacity(identity.wallet_address, chain, tokenSymbol, amountNgn + serviceFee, rate);
+  if (!capacity.ok) return errorResult(capacity.reason);
+
+  const item: BatchItem = { serviceCategory: 'CNGN', serviceID: CNGN_SERVICE_ID, provider: 'cNGN', billersCode: recipient, amountNgn, chain, tokenSymbol };
+  const result = await executeAgentPayment({ userWallet: identity.wallet_address, item, exchangeRate: rate, sourceChannel: 'MCP' });
+  if (result.success || result.vendFailed || result.pending) {
+    try {
+      await notifySpendOutOfBand(identity.wallet_address, {
+        amountNgn, amountCrypto: capacity.neededCrypto.toFixed(6), token: tokenSymbol,
+        service: `cNGN to ${recipient}`, account: recipient, channel: 'MCP', txHash: result.txHash || '',
+        remaining: Math.max(0, capacity.allowanceRemaining - capacity.neededCrypto).toFixed(4),
+      });
+    } catch { /* never block a result on alerting */ }
+  }
+  if (result.success && result.txHash) {
+    return textResult([
+      `Paid: ₦${amountNgn.toLocaleString()} + ₦${serviceFee} fee from ${identity.wallet_address} on Celo (${tokenSymbol}).`,
+      `₦${amountNgn.toLocaleString()} as cNGN to ${recipient}: ${result.message || 'being sent'}.`,
+      `Reference: ${result.txHash}`,
+      'Call get_payment_status with this reference for the cNGN delivery transaction. Do not pay again.',
     ].join('\n'));
   }
   return errorResult(result.message || 'The transfer could not be paid.');
@@ -1926,7 +2026,7 @@ async function callPayBillBatch(args: Record<string, unknown>, oauthIdentity: Mc
 // users.
 // The three tools that move (or commit to moving) money. Each runs at most once per
 // idempotency key — see src/lib/idempotency.ts.
-const IDEMPOTENT_TOOLS = new Set(['pay_bill', 'pay_bill_batch', 'schedule_bill', 'pay_bank_transfer']);
+const IDEMPOTENT_TOOLS = new Set(['pay_bill', 'pay_bill_batch', 'schedule_bill', 'pay_bank_transfer', 'send_cngn']);
 
 export async function callTool(name: string, args: Record<string, unknown>, oauthIdentity: McpIdentity | null): Promise<ToolResult | typeof NEEDS_AUTH> {
   if (IDEMPOTENT_TOOLS.has(name)) return callIdempotent(name, args, oauthIdentity);
@@ -1975,6 +2075,7 @@ async function dispatchTool(name: string, args: Record<string, unknown>, oauthId
     case 'pay_bill': return callPayBill(args, oauthIdentity);
     case 'list_banks': return callListBanks(args);
     case 'pay_bank_transfer': return callPayBankTransfer(args, oauthIdentity);
+    case 'send_cngn': return callSendCngn(args, oauthIdentity);
     case 'schedule_bill': return callScheduleBill(args, oauthIdentity);
     case 'list_schedules': return callListSchedules(args, oauthIdentity);
     case 'cancel_schedule': return callCancelSchedule(args, oauthIdentity);

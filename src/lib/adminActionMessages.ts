@@ -45,4 +45,21 @@ export function buildAgentPolicyMessage(p: AgentPolicyForm & { timestamp: number
   ].join('\n');
 }
 
+/** Textile FX conversions and cNGN transfers (Admin → Agent → Outside agents, migration 049). */
+export interface FxPolicyForm {
+  fx_enabled: boolean;
+  fx_max_usd_per_tx: number;
+  fx_daily_cap_usd: number;
+  cngn_payout_enabled: boolean;
+}
+
+export function buildFxPolicyMessage(p: FxPolicyForm & { timestamp: number }): string {
+  return [
+    'AbaPay Admin Action: SET_FX_POLICY',
+    `Conversions: ${p.fx_enabled ? 'on' : 'off'}, cNGN transfers: ${p.cngn_payout_enabled ? 'on' : 'off'}`,
+    `Max per conversion (USD): ${p.fx_max_usd_per_tx}, daily cap (USD): ${p.fx_daily_cap_usd}`,
+    `Timestamp: ${p.timestamp}`,
+  ].join('\n');
+}
+
 export const CONFIRM_SIGNATURE_MAX_AGE_MS = 5 * 60 * 1000; // 5 minutes — long enough for a slow wallet popup, short enough to make a replayed old signature useless

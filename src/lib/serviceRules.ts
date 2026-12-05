@@ -450,7 +450,7 @@ export async function checkAgentSpendAllowed(
 // network: only matters for CABLE (SHOWMAX is fee-free; every other cable provider is not).
 export function computeServiceFee(serviceCategory: string, network?: string | null): number {
   const category = (serviceCategory || '').toUpperCase();
-  if (category === 'ELECTRICITY' || category === 'BANK' || category === 'EDUCATION') return 100;
+  if (category === 'ELECTRICITY' || category === 'BANK' || category === 'EDUCATION' || category === 'CNGN') return 100;
   if (category === 'CABLE' && (network || '').toUpperCase() !== 'SHOWMAX') return 100;
   return 0;
 }

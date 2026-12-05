@@ -1,6 +1,7 @@
 import 'server-only';
 import { supabaseAdmin as supabase } from '@/utils/supabase';
 import { isManualBankOrder, queueBankPayout } from '@/lib/bankPayouts';
+import { isCngnOrder, deliverCngnOrder } from '@/lib/cngnPayout';
 import { sendTelegramAlert } from '@/lib/telegram';
 import { sendAbaPaySms } from '@/lib/messaging';
 import { getHeaders } from '@/lib/vtpass';
@@ -168,6 +169,10 @@ async function executeVendImpl(input: VendInput): Promise<VendResult> {
   // this one check keeps it from becoming an automatic Monnify transfer (src/lib/bankPayouts.ts).
   if (isManualBankOrder(input.serviceID)) {
     return queueBankPayout(input);
+  }
+  // A verified agent's cNGN transfer: converted on Textile FX and sent on chain (src/lib/cngnPayout.ts).
+  if (isCngnOrder(input.serviceID)) {
+    return deliverCngnOrder(input);
   }
 
   if (serviceCategory === 'BANK') {

@@ -194,3 +194,12 @@ describe('reconcileStuckRow — verified-agent bank transfer', () => {
     expect(tx().status).toBe('PENDING');
   });
 });
+
+describe('reconcileStuckRow — cNGN transfer', () => {
+  it('never asks a bill provider: the cNGN payout retries it', async () => {
+    const cngn = row({ service_category: 'CNGN', service_id: 'abapay-cngn-payout', account_number: '0x1234567890abcdef1234567890abcdef12345678', self_agent_id: '205' });
+    db = createFakeDb({ transactions: [cngn], fx_conversions: [], platform_settings: [{ id: 1, fx_enabled: false }] });
+    expect(await reconcileStuckRow(cngn, BASE)).toBe('resolved_elsewhere');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
