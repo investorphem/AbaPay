@@ -265,8 +265,11 @@ async function windowReport(fromIso: string, toIso: string): Promise<WindowRepor
     const selfSigned = diag?.self_agent && typeof diag.self_agent === 'object' ? diag.self_agent as { status?: string; agent_id?: string } : null;
     const selfAgent = selfSigned?.status === 'verified' ? `verified #${selfSigned.agent_id}`
       : identity?.self_verified ? `verified #${identity.self_agent_id ?? '?'} (wallet)` : null;
+    // A verified Self Agent ID names an agent too, even without ERC-8004 or a declared name.
+    const selfId = selfSigned?.status === 'verified' ? selfSigned.agent_id : identity?.self_verified ? identity.self_agent_id : null;
     const named = erc ? `${erc.name || 'Agent'} (ERC-8004 #${erc.id})`
-      : client?.declared_agent || (typeof diag?.oauth_client_name === 'string' ? `${diag.oauth_client_name} (OAuth client)` : '');
+      : client?.declared_agent || (typeof diag?.oauth_client_name === 'string' ? `${diag.oauth_client_name} (OAuth client)` : '')
+      || (selfId ? `Self Agent #${selfId}` : '');
     const agent = named || (order ? `Unidentified ${integration} payers` : 'Unidentified x402 payers (no AbaPay order)');
     if (!named) unidentified.add(payments.length);
 

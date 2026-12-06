@@ -184,6 +184,19 @@ describe('buildGrantReport — counted from the chain', () => {
     expect(r.payments).toHaveLength(1);
   });
 
+  it('names a Self-verified agent that has no ERC-8004 identity or declared name', async () => {
+    const signed = chain({ payer: W2 });
+    const byWallet = chain({ payer: W3 });
+    db.tables.onchain_payments = [signed, byWallet];
+    const o = order(signed, {});
+    db.tables.transactions = [o];
+    db.tables.payment_client_info = [{ transaction_id: o.id, declared_agent: null, client_diag: { self_agent: { status: 'verified', agent_id: '232' } } }];
+    db.tables.payer_identities = [{ wallet: W3, erc8004_agents: [], self_verified: true, self_agent_id: '205' }];
+    const r = await buildGrantReport(...WINDOW);
+    expect(r.agents.filter((a) => a.identified).map((a) => a.agent).sort()).toEqual(['Self Agent #205', 'Self Agent #232']);
+    expect(r.totals.agents).toBe(2);
+  });
+
   it('marks the targets met', async () => {
     db.tables.onchain_payments = Array.from({ length: 1000 }, (_, i) => chain({ payer: `0x${(i % 30 + 1).toString(16).padStart(40, '0')}`, amount_usd: 1.5 }));
     const r = await buildGrantReport(...WINDOW);
