@@ -3,6 +3,14 @@ import crypto from 'crypto';
 import { supabaseAdmin as supabase } from '@/utils/supabase'; // ⚡ FIXED IMPORT
 import { enforceRateLimit } from '@/lib/rateLimit';
 import { errorMessage } from '@/lib/errors';
+import { verifyWalletOwnership } from '@/utils/walletAuth';
+
+// 🔐 LINKING A WALLET NEEDS BOTH FACTORS: the phone (OTP) AND the wallet (a signed EIP-4361
+// message for this exact action, the same proof /api/agent/link uses). Without the wallet proof,
+// anyone with a phone OTP could link someone else's wallet to their phone, taking over its
+// loyalty points and profile. The wallet is checked before the OTP, so a
+// bad signature doesn't burn the user's code.
+const LINK_WALLET_ACTION = 'POST:/api/verify/confirm';
 
 
 export async function POST(req: Request) {
@@ -21,6 +29,11 @@ export async function POST(req: Request) {
         // 🔐 INPUT VALIDATION: wallet must be a valid EVM address
         if (!/^0x[a-fA-F0-9]{40}$/.test(String(walletAddress))) {
             return NextResponse.json({ error: "Invalid wallet address" }, { status: 400 });
+        }
+
+        const ownership = await verifyWalletOwnership(req, String(walletAddress), LINK_WALLET_ACTION);
+        if (!ownership.ok) {
+            return NextResponse.json({ error: ownership.message || "Sign in with this wallet to link it." }, { status: 401 });
         }
 
         // 1. Verify OTP
