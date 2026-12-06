@@ -87,7 +87,7 @@ describe('buildGrantReport — counted from the chain', () => {
     const r = await buildGrantReport(...WINDOW);
     expect(r.source).toBe('onchain');
     expect(r.onchain_total.payments).toBe(9); // every CELO payment in the window, every rail
-    expect(r.totals).toEqual({ payments: 4, wallets: 3, volume_usd: 6.5, agents: 2 });
+    expect(r.totals).toEqual({ payments: 4, wallets: 3, volume_usd: 6.5, agents: 2, window_agents: 2 });
     expect(r.breakdown).toEqual({ recorded: 2, onchain_only: 2, unidentified_payments: 1 });
     expect(r.excluded).toEqual({ excluded_wallet: 1, abapay_web_app_or_own_agent: 2, app_payer_not_registered: 0, not_delivered: 1, relayer_without_order: 1 });
     expect(r.agents.find((a) => a.agent.startsWith('Earmark'))).toMatchObject({ integrations: ['x402', 'app'], payments: 2 });
@@ -165,6 +165,23 @@ describe('buildGrantReport — counted from the chain', () => {
     expect(r.totals).toMatchObject({ payments: 10, wallets: 10, agents: 0 });
     expect(r.agents).toHaveLength(1);
     expect(r.met.agents).toBe(false);
+  });
+
+  it('counts named agents over the whole grant, but payments and volume only inside the window', async () => {
+    const early = chain({ payer: W2, block_time: '2026-10-25T12:00:00Z' }); // after signing, before the window
+    const before = chain({ payer: W3, block_time: '2026-10-10T12:00:00Z' }); // before signing
+    const inWindow = chain({ payer: W1 });
+    db.tables.onchain_payments = [early, before, inWindow];
+    db.tables.payer_identities = [
+      { wallet: W1, erc8004_agents: [{ id: '1', name: 'InWindow' }], self_verified: false },
+      { wallet: W2, erc8004_agents: [{ id: '2', name: 'Early' }], self_verified: false },
+      { wallet: W3, erc8004_agents: [{ id: '3', name: 'BeforeSigning' }], self_verified: false },
+    ];
+    const r = await buildGrantReport(...WINDOW);
+    expect(r.grant_period.from).toBe('2026-10-19T00:00:00Z');
+    expect(r.grant_agents.map((a) => a.agent).sort()).toEqual(['Early (ERC-8004 #2)', 'InWindow (ERC-8004 #1)']);
+    expect(r.totals).toMatchObject({ agents: 2, window_agents: 1, payments: 1, wallets: 1, volume_usd: 1 });
+    expect(r.payments).toHaveLength(1);
   });
 
   it('marks the targets met', async () => {

@@ -25,9 +25,14 @@ import type { PayerIdentity } from '@/lib/payerIdentityTypes';
 //     aren't registered agents stay excluded; AbaPay's own wallets stay excluded whatever they hold.
 // Agents: only payers we can name (ERC-8004, a declared name, an OAuth client) count as agents;
 // unnamed payers are grouped, never one "agent" per wallet.
+// AGENTS COUNT OVER THE WHOLE GRANT (owner's rule, 2026-12-06): a named agent counts if it paid
+// any time from signing (GRANT_SIGNED_AT) to the end of the window. Payments, wallets, volume and
+// the CSV stay inside the 30-day window.
 // Targets: ≥5 agents/apps, ≥1,000 payments, ≥25 unique paying wallets, ≥$1,000 volume.
 
 export const GRANT_TARGETS = { agents: 5, payments: 1000, wallets: 25, volumeUsd: 1000 } as const;
+/** The grant agreement (S3-F-007) was signed on this day; named agents count from here. */
+export const GRANT_SIGNED_AT = '2026-10-19T00:00:00Z';
 
 export interface GrantPayment {
   tx_hash: string;
@@ -77,7 +82,12 @@ export interface GrantReport {
   indexed: { block: number | null; at: string | null };
   /** Every Celo payment into the vaults in the window (every rail), before exclusions. */
   onchain_total: { payments: number; volume_usd: number };
-  totals: { payments: number; wallets: number; volume_usd: number; agents: number };
+  /** agents: named agents over the grant period; window_agents: named agents inside the window. */
+  totals: { payments: number; wallets: number; volume_usd: number; agents: number; window_agents: number };
+  /** From signing (or the window start, if earlier) to the window end. */
+  grant_period: { from: string; to: string };
+  /** Named agents that paid any time in grant_period. */
+  grant_agents: GrantAgent[];
   breakdown: { recorded: number; onchain_only: number; unidentified_payments: number };
   excluded: GrantExclusions;
   targets: typeof GRANT_TARGETS;
@@ -174,7 +184,23 @@ async function ordersByHash(hashes: string[]): Promise<Map<string, TxRow>> {
   return out;
 }
 
+type WindowReport = Omit<GrantReport, 'grant_period' | 'grant_agents' | 'totals'> & { totals: Omit<GrantReport['totals'], 'window_agents'> };
+
 export async function buildGrantReport(fromIso: string, toIso: string): Promise<GrantReport> {
+  const window = await windowReport(fromIso, toIso);
+  const periodFrom = new Date(GRANT_SIGNED_AT) < new Date(fromIso) ? GRANT_SIGNED_AT : fromIso;
+  const period = periodFrom === fromIso ? window : await windowReport(periodFrom, toIso);
+  const grantAgents = period.agents.filter((a) => a.identified);
+  return {
+    ...window,
+    totals: { ...window.totals, agents: grantAgents.length, window_agents: window.totals.agents },
+    met: { ...window.met, agents: grantAgents.length >= GRANT_TARGETS.agents },
+    grant_period: { from: periodFrom, to: toIso },
+    grant_agents: grantAgents,
+  };
+}
+
+async function windowReport(fromIso: string, toIso: string): Promise<WindowReport> {
   const onchain = await pagedRows<OnchainRow>((a, b) => supabase.from('onchain_payments')
     .select('tx_hash, log_index, block_time, contract, payer, token_symbol, amount_usd, rail')
     .eq('chain', 'CELO')
