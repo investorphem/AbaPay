@@ -12,7 +12,9 @@ type Agent = { agent: string; identified: boolean; integrations: string[]; erc80
 type Report = {
   indexed: { block: number | null; at: string | null };
   onchain_total: { payments: number; volume_usd: number };
-  totals: { payments: number; wallets: number; volume_usd: number; agents: number };
+  totals: { payments: number; wallets: number; volume_usd: number; agents: number; window_agents?: number };
+  grant_period?: { from: string; to: string };
+  grant_agents?: Agent[];
   breakdown: { recorded: number; onchain_only: number; unidentified_payments: number };
   excluded: { excluded_wallet: number; abapay_web_app_or_own_agent: number; app_payer_not_registered?: number; not_delivered: number; relayer_without_order: number };
   targets: { agents: number; payments: number; wallets: number; volumeUsd: number };
@@ -63,7 +65,7 @@ export function AdminGrantPanel({ adminHeaders }: { adminHeaders: Record<string,
     <div className="bg-[#111114] border border-slate-800 rounded-3xl p-6 space-y-5">
       <div>
         <h3 className="text-lg font-black text-white">Prezenti grant — external agent payments</h3>
-        <p className="text-xs text-slate-500 mt-1">Counted from the chain: every Celo x402 and relayer payment into AbaPay&apos;s vaults, whether or not AbaPay has an order for it, plus every payment on any rail (the web app included) from a wallet the chain shows as a registered agent (ERC-8004 or Self Agent ID). AbaPay&apos;s records only name the agent and apply the exclusions: web-app and chat-agent payments from wallets that aren&apos;t registered agents, undelivered (refunded/failed) orders and excluded wallets. Only payers we can name count as agents.</p>
+        <p className="text-xs text-slate-500 mt-1">Counted from the chain: every Celo x402 and relayer payment into AbaPay&apos;s vaults, whether or not AbaPay has an order for it, plus every payment on any rail (the web app included) from a wallet the chain shows as a registered agent (ERC-8004 or Self Agent ID). AbaPay&apos;s records only name the agent and apply the exclusions: web-app and chat-agent payments from wallets that aren&apos;t registered agents, undelivered (refunded/failed) orders and excluded wallets. Only payers we can name count as agents, and a named agent counts if it paid any time from the grant signing (19 Oct 2026) to the end of the window; payments, wallets, volume and the CSV stay inside the window.</p>
       </div>
       <div className="flex flex-wrap items-end gap-3">
         <label className="text-xs text-slate-400">From<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="block mt-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-sm text-white" /></label>
@@ -75,7 +77,7 @@ export function AdminGrantPanel({ adminHeaders }: { adminHeaders: Record<string,
       {report && (
         <>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            {card("Agents / apps", String(report.totals.agents), `≥ ${report.targets.agents}`, report.met.agents)}
+            {card("Agents / apps (grant)", String(report.totals.agents), `≥ ${report.targets.agents}`, report.met.agents)}
             {card("Payments", report.totals.payments.toLocaleString(), `≥ ${report.targets.payments.toLocaleString()}`, report.met.payments)}
             {card("Paying wallets", String(report.totals.wallets), `≥ ${report.targets.wallets}`, report.met.wallets)}
             {card("Volume", `$${report.totals.volume_usd.toLocaleString()}`, `≥ $${report.targets.volumeUsd.toLocaleString()}`, report.met.volume)}
@@ -92,6 +94,31 @@ export function AdminGrantPanel({ adminHeaders }: { adminHeaders: Record<string,
               Excluded: {report.excluded.abapay_web_app_or_own_agent} AbaPay web app / own agent · {(report.excluded.app_payer_not_registered ?? 0).toLocaleString()} web-app payments from wallets that aren&apos;t registered agents · {report.excluded.not_delivered} not delivered · {report.excluded.excluded_wallet} from excluded wallets ({report.excluded_wallets} on the list: GRANT_EXCLUDED_WALLETS + admin/relayer/server) · {report.excluded.relayer_without_order} relayer payments with no order.
             </p>
           </div>
+          {report.grant_agents && (
+            <div className="overflow-x-auto">
+              <p className="text-xs font-bold text-white mb-2">
+                Named agents during the grant{report.grant_period ? ` (${report.grant_period.from.slice(0, 10)} → ${report.grant_period.to.slice(0, 10)})` : ""} · {report.grant_agents.length}
+                {report.totals.window_agents != null ? ` (${report.totals.window_agents} also in the window)` : ""}
+              </p>
+              <table className="w-full text-left text-xs">
+                <thead><tr className="text-slate-500 border-b border-slate-800 uppercase text-[10px]"><th className="py-2 pr-3">Agent / app</th><th className="py-2 pr-3">Rail</th><th className="py-2 pr-3">IDs</th><th className="py-2 pr-3">Payments</th><th className="py-2 pr-3">Volume</th><th className="py-2">First tx</th></tr></thead>
+                <tbody className="divide-y divide-slate-800">
+                  {report.grant_agents.map((a) => (
+                    <tr key={a.agent} className="text-slate-300">
+                      <td className="py-2 pr-3 font-bold text-white">{a.agent}</td>
+                      <td className="py-2 pr-3">{a.integrations.map((i) => (i === "app" ? "AbaPay app" : i)).join(", ")}</td>
+                      <td className="py-2 pr-3">{a.erc8004_id ? `ERC-8004 #${a.erc8004_id}` : "—"}{a.self_agent ? ` · Self ${a.self_agent}` : ""}</td>
+                      <td className="py-2 pr-3 tabular-nums">{a.payments}</td>
+                      <td className="py-2 pr-3 tabular-nums">${a.volume_usd.toLocaleString()}</td>
+                      <td className="py-2"><a href={`https://celoscan.io/tx/${a.first_tx}`} target="_blank" rel="noopener noreferrer" className="text-emerald-400 hover:underline inline-flex items-center gap-1 font-mono">{a.first_tx.slice(0, 10)}… <ExternalLink size={10} /></a></td>
+                    </tr>
+                  ))}
+                  {!report.grant_agents.length && <tr><td colSpan={6} className="py-6 text-center text-slate-500">No named agents have paid since the grant was signed.</td></tr>}
+                </tbody>
+              </table>
+              <p className="text-xs font-bold text-white mt-5">In this window</p>
+            </div>
+          )}
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead><tr className="text-slate-500 border-b border-slate-800 uppercase text-[10px]"><th className="py-2 pr-3">Agent / app</th><th className="py-2 pr-3">Rail</th><th className="py-2 pr-3">IDs</th><th className="py-2 pr-3">Payments</th><th className="py-2 pr-3">Wallets</th><th className="py-2 pr-3">Volume</th><th className="py-2">First tx</th></tr></thead>
