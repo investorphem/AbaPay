@@ -65,8 +65,19 @@ def _caip2_chain_id(network: str) -> int:
         raise AbaPayError(f'Unsupported x402 network "{network}" — non-numeric chain id.')
 
 
+def user_agent(client: Optional[str] = None) -> str:
+    """The User-Agent this SDK sends: the caller's own client name first, then the SDK's.
+
+    AbaPay records the User-Agent of every agent payment, so payments made with the SDK (and with
+    `client`, by which agent) can be told apart.
+    """
+    from . import __version__
+    own = " ".join((client or "").split())[:80]
+    return " ".join(p for p in (own, f"abapay-python/{__version__}") if p)
+
+
 def _post_json(url: str, body: dict, extra_headers: Optional[dict] = None) -> tuple[int, dict]:
-    headers = {"Content-Type": "application/json"}
+    headers = {"Content-Type": "application/json", "User-Agent": user_agent()}
     if extra_headers:
         headers.update(extra_headers)
     data = json.dumps(body).encode("utf-8")
@@ -87,6 +98,7 @@ def pay_bill_via_x402(
     signer: Any,
     bill: BillDetails,
     base_url: str = DEFAULT_BASE_URL,
+    client: Optional[str] = None,
 ) -> X402PayResult:
     """Pay a real-world bill (airtime, data, electricity, cable) via x402 — zero setup.
 
@@ -102,7 +114,8 @@ def pay_bill_via_x402(
     endpoint = f"{base_url.rstrip('/')}/api/pay/x402"
 
     # ── 1. Ask for a price. No X-PAYMENT header yet — this MUST come back 402. ──────────────
-    status, challenge = _post_json(endpoint, bill.to_dict())
+    ua = {"User-Agent": user_agent(client)}
+    status, challenge = _post_json(endpoint, bill.to_dict(), ua)
     if status != 402:
         raise AbaPayError(f"Expected HTTP 402 (payment required), got {status}.", response=challenge)
 
@@ -172,7 +185,7 @@ def pay_bill_via_x402(
         ).encode("utf-8")
     ).decode("ascii")
 
-    settle_status, result = _post_json(endpoint, bill.to_dict(), {"X-PAYMENT": payment_header})
+    settle_status, result = _post_json(endpoint, bill.to_dict(), {**ua, "X-PAYMENT": payment_header})
     parsed = X402PayResult.from_dict(result)
     if settle_status >= 300 or parsed.success is False:
         raise AbaPayError(parsed.message or f"Settlement failed (HTTP {settle_status}).", response=result)

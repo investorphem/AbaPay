@@ -82,6 +82,12 @@ abapay balance --api-key aba_mcp_xxxxx
 abapay history --api-key aba_mcp_xxxxx --limit 5
 ```
 
+## Your agent's name
+
+Every request names the SDK in its User-Agent (`abapay-python/0.3.3`). Pass
+`client="my-agent/1.0"` to `pay_bill_via_x402` to put your agent first, so AbaPay can tell
+your agent's payments apart.
+
 ## Errors
 
 Every failure throws `AbaPayError` (`.message`, and `.response` carrying whatever AbaPay's API

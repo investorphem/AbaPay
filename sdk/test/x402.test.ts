@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { payBillViaX402, AbaPayError } from "../src/index.js";
+import { payBillViaX402, AbaPayError, SDK_VERSION } from "../src/index.js";
 
 // A fake signer that records exactly what it was asked to sign, so tests can assert the typed
 // data matches the real server's TRANSFER_WITH_AUTHORIZATION_TYPES / domain construction
@@ -94,6 +94,14 @@ describe("payBillViaX402", () => {
     expect(decoded.payload.authorization.to).toBe(CHALLENGE.accepts[0].payTo);
     expect(decoded.payload.authorization.value).toBe(CHALLENGE.accepts[0].amount);
     expect(decoded.payload.authorization.nonce).toMatch(/^0x[0-9a-f]{64}$/);
+  });
+
+  it("names itself in the User-Agent on both requests, with the caller's own client first", async () => {
+    fetchMock
+      .mockResolvedValueOnce(new Response(JSON.stringify(CHALLENGE), { status: 402 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ success: true, status: "SUCCESS", tx_hash: "0xabc" }), { status: 200 }));
+    await payBillViaX402({ signer: fakeSigner(), bill, client: "my-agent/1.0" });
+    for (const call of fetchMock.mock.calls) expect(call[1].headers["User-Agent"]).toBe(`my-agent/1.0 abapay-sdk/${SDK_VERSION}`);
   });
 
   it("pays in USA₮ when asked (token: 'USAT'), signing USA₮'s own domain from a multi-token challenge", async () => {

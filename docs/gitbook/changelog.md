@@ -8,6 +8,11 @@ GitHub](https://github.com/investorphem/AbaPay/commits/main).
 
 ## 2026-12-05
 
+* **The SDKs name themselves.** `abapay-sdk` 0.5.2 (npm) and `abapay` 0.3.3 (PyPI) send
+  `User-Agent: abapay-sdk/0.5.2` / `abapay-python/0.3.3`, and an optional `client` puts your agent's
+  own name first (`client: "my-agent/1.0"`). The reference agent sends
+  `abapay-reference-agent/0.2.0`. AbaPay can then tell which payments came through them.
+
 * **Example phone numbers are refused before anything is charged.** The sample numbers in these
   docs (such as `08012345678`), and obvious placeholders like `08011111111`, are refused on x402
   (`EXAMPLE_NUMBER`), MCP and chat, with a message saying so. An agent that copies an example no

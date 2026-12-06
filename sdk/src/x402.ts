@@ -1,3 +1,4 @@
+import { userAgent } from "./userAgent.js";
 import type { Hex } from "viem";
 import type { BillDetails, Signer, X402PayResult } from "./types.js";
 import { AbaPayError } from "./types.js";
@@ -122,6 +123,8 @@ export async function payBillViaX402(params: {
   bill: Omit<BillDetails, "wallet_address"> & { wallet_address?: string };
   baseUrl?: string;
   selfAgent?: SelfAgentKey;
+  /** Your agent's name and version, sent first in the User-Agent (e.g. "my-agent/1.0"), so its payments can be told apart. */
+  client?: string;
   /** Sees the exact price before anything is signed; return false to stop (e.g. a spending cap). */
   confirm?: (offer: X402Offer) => boolean | Promise<boolean>;
 }): Promise<X402PayResult> {
@@ -136,7 +139,7 @@ export async function payBillViaX402(params: {
   // ── 1. Ask for a price. No X-PAYMENT header yet — this MUST come back 402. ──────────────
   const challengeRes = await fetch(endpoint, {
     method: "POST",
-    headers: { "Content-Type": "application/json", ...(await self()) },
+    headers: { "Content-Type": "application/json", "User-Agent": userAgent(params.client), ...(await self()) },
     body: requestBody,
   });
 
@@ -218,7 +221,7 @@ export async function payBillViaX402(params: {
 
   const settleRes = await fetch(endpoint, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-PAYMENT": paymentHeader, ...(await self()) },
+    headers: { "Content-Type": "application/json", "User-Agent": userAgent(params.client), "X-PAYMENT": paymentHeader, ...(await self()) },
     body: requestBody,
   });
   const result: X402PayResult = await readJson(settleRes);

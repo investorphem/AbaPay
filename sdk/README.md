@@ -138,6 +138,12 @@ an agent that is expired, revoked or not registered still pays, just unverified.
 languages, `selfSigningDigest` and `selfAgentHeaders` are exported. Protocol details:
 [docs/gitbook/self-agent-id.md](https://github.com/investorphem/AbaPay/blob/main/docs/gitbook/self-agent-id.md).
 
+## Your agent's name
+
+Every request names the SDK in its User-Agent (`abapay-sdk/0.5.2`). Pass `client` to
+`payBillViaX402` to put your agent first, e.g. `client: "my-agent/1.0"` sends
+`my-agent/1.0 abapay-sdk/0.5.2`, so AbaPay can tell your agent's payments apart.
+
 ## Errors
 
 Every failure — a bad request, a rejected signature, a settlement AbaPay itself reports as
