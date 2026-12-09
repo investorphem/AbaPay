@@ -148,6 +148,8 @@ NEXT_PUBLIC_ERC8004_AGENT_ID=          # filled in AFTER registering
 
 ```
 CELO_X402_API_KEY=x402_...                 # Server-side: settles via api.x402.celo.org
+CELO_X402_SETTLE_V2=1                      # Optional: settle Celo mainnet x402 in the v2 format (eip155:42220),
+                                           # which lists the route in Celo's /discovery/resources catalogue
 ```
 
 x402 is the **agent** rail (`/api/pay/x402`). Since 2026-11-20 AbaPay's own app never uses it: it
