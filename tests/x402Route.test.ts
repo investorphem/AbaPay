@@ -441,6 +441,33 @@ describe('x402 — cancelled authorizations and v2 payloads', () => {
     expect(sent).toMatchObject({ scheme: 'exact', x402Version: 1, network: 'celo' });
     expect(sent).not.toHaveProperty('accepted');
   });
+
+  it('with CELO_X402_SETTLE_V2=1, Celo settles as v2: resource.url, accepted, the signed payload, eip155:42220', async () => {
+    process.env.CELO_X402_SETTLE_V2 = '1';
+    try {
+      receipts[SETTLE_TX] = settledReceipt();
+      const signed = JSON.parse(Buffer.from(header(), 'base64').toString());
+      const r = await pay();
+      expect(r.json.status).toBe('SUCCESS');
+      expect(lastSettleBody.x402Version).toBe(2);
+      const sent = lastSettleBody.paymentPayload as Record<string, unknown>;
+      expect(sent.x402Version).toBe(2);
+      expect((sent.resource as { url: string }).url).toMatch(/\/api\/pay\/x402$/);
+      expect(sent.accepted).toMatchObject({ scheme: 'exact', network: 'eip155:42220', payTo: expect.any(String) });
+      expect(sent.payload).toEqual(signed.payload);
+      expect(sent).not.toHaveProperty('network');
+      expect(lastSettleBody.paymentRequirements).toMatchObject({ network: 'eip155:42220' });
+    } finally {
+      delete process.env.CELO_X402_SETTLE_V2;
+    }
+  });
+
+  it('without the switch, Celo keeps settling as v1 (celo)', async () => {
+    receipts[SETTLE_TX] = settledReceipt();
+    await pay();
+    expect(lastSettleBody.x402Version).toBe(1);
+    expect(lastSettleBody.paymentPayload).toMatchObject({ x402Version: 1, network: 'celo' });
+  });
 });
 
 describe('x402 — a resubmitted header whose authorization already settled', () => {

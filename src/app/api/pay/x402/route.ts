@@ -309,11 +309,17 @@ async function chainConfigFor(chainKey: ChainKey, isMainnet: boolean): Promise<X
   if (!apiKey) return null;
   const payTo = process.env.NEXT_PUBLIC_ABAPAY_CELO_ADDRESS || process.env.NEXT_PUBLIC_ABAPAY_ADDRESS;
   if (!payTo) return null;
+  // ⚡ v2 SETTLEMENT ON CELO MAINNET, BEHIND A SWITCH. Celo's facilitator now lists
+  // {2, exact, eip155:42220} in /supported and publishes a discovery catalogue
+  // (/discovery/resources) built from settlements that carry the route's URL in
+  // paymentPayload.resource.url, which only the v2 shape has. CELO_X402_SETTLE_V2=1 turns it on;
+  // without it Celo keeps the v1 'celo' combo that has settled every payment so far.
+  const v2 = isMainnet && process.env.CELO_X402_SETTLE_V2 === '1';
   return {
     chainKey,
     caip2: isMainnet ? 'eip155:42220' : 'eip155:11142220',
-    settleNetworkName: isMainnet ? 'celo' : 'celo-sepolia',
-    settleX402Version: 1,
+    settleNetworkName: v2 ? 'eip155:42220' : isMainnet ? 'celo' : 'celo-sepolia',
+    settleX402Version: v2 ? 2 : 1,
     facilitatorSettleUrl: `${isMainnet ? CELO_FACILITATOR_MAINNET : CELO_FACILITATOR_TESTNET}/settle`,
     payTo,
     explorerBase: isMainnet ? 'https://celoscan.io' : 'https://sepolia.celoscan.io',
@@ -1425,8 +1431,19 @@ async function handleX402Request(req: Request) {
     // was always undefined here — every settlement forwarded a payload with nothing to catalog,
     // no matter how correct the challenge's own declaration was. The spread below now carries
     // whatever the client echoed straight through to CDP; nothing else needed to change here.
-    const facilitatorPaymentPayload = { ...decodedPayload, resource: resourceUrl, x402Version: chainCfg.settleX402Version, network: chainCfg.settleNetworkName };
     const facilitatorPaymentRequirements = { ...settleRequirements, network: chainCfg.settleNetworkName };
+    // v2 (Celo, when switched on): the full v2 PaymentPayload — the route as resource.url, the
+    // requirements as `accepted`, the payer's signed authorization as `payload`, and the bazaar
+    // block if the client echoed it. Only the envelope changes; the signed authorization is the same.
+    const facilitatorPaymentPayload = chainCfg.settleX402Version === 2
+      ? {
+          x402Version: 2,
+          resource: { url: resourceUrl, description: acceptEntry.description, mimeType: acceptEntry.mimeType },
+          accepted: facilitatorPaymentRequirements,
+          payload: decodedPayload.payload,
+          ...(decodedPayload.extensions ? { extensions: decodedPayload.extensions } : {}),
+        }
+      : { ...decodedPayload, resource: resourceUrl, x402Version: chainCfg.settleX402Version, network: chainCfg.settleNetworkName };
 
     const authHeaders = await chainCfg.authFor(CDP_FACILITATOR_SETTLE_PATH);
     if (!authHeaders) {
