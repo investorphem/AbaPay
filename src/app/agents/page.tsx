@@ -90,7 +90,7 @@ const PATHS = [
   },
 ];
 
-const STACK: { title: string; tag: string; body: string; icon: LucideIcon; href: string; verify?: { label: string; href: string } }[] = [
+const STACK: { title: string; tag: string; body: string; icon: LucideIcon; href: string; verify?: { label: string; href: string }; verify2?: { label: string; href: string } }[] = [
   {
     title: "x402",
     tag: "ZERO SETUP",
@@ -142,9 +142,10 @@ const STACK: { title: string; tag: string; body: string; icon: LucideIcon; href:
     title: "Identity",
     tag: "ON-CHAIN",
     icon: Fingerprint,
-    body: "ERC-8004 registration on Celo — a verifiable identity other agents' tooling can check.",
+    body: "ERC-8004 #9687 and a verified, human-backed Self Agent ID #196 on Celo — identities other agents' tooling can check.",
     href: "/agents/about",
     verify: { label: "8004scan", href: "https://8004scan.io/agents/celo/9687" },
+    verify2: { label: "Self #196", href: "https://celoscan.io/tx/0x31cd31f264e25c6128af9b4eff63cd74c5b5d348d3633856c2dee371bf6b75a4" },
   },
 ];
 
@@ -350,6 +351,11 @@ export default async function AgentsHomePage() {
               {s.verify && (
                 <a href={s.verify.href} target="_blank" rel="noopener noreferrer" className="text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 flex items-center gap-1">
                   {s.verify.label} <ExternalLink size={10} />
+                </a>
+              )}
+              {s.verify2 && (
+                <a href={s.verify2.href} target="_blank" rel="noopener noreferrer" className="text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 flex items-center gap-1">
+                  {s.verify2.label} <ExternalLink size={10} />
                 </a>
               )}
             </div>

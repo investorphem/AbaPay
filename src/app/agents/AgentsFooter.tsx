@@ -29,6 +29,7 @@ const FOOTER_GROUPS: {
       { label: "agent402.tools x402 index", href: "https://agent402.tools/api/index?seller=agents.abapays.com", icon: Search },
       { label: "Celo x402 discovery", href: "https://api.x402.celo.org/discovery/resources?payTo=0x5df8aE2B963165b735B18Ca86B1ea448d2AA032C", icon: Search },
       { label: "ERC-8004 identity", href: "https://8004scan.io/agents/celo/9687", icon: Fingerprint },
+      { label: "Self Agent ID #196", href: "https://celoscan.io/tx/0x31cd31f264e25c6128af9b4eff63cd74c5b5d348d3633856c2dee371bf6b75a4", icon: Fingerprint },
       { label: "On-chain stats", href: "https://stats.abapays.com", icon: BarChart3 },
       { label: "Agent Card", href: "/.well-known/agent-card.json", icon: Network },
       { label: "OpenAPI reference", href: "/openapi.json", icon: FileText },
