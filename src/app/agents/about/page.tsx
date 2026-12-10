@@ -67,9 +67,12 @@ export default async function AboutPage() {
           </div>
           <h2 className="font-black text-slate-900 dark:text-white mb-1.5">On-chain identity</h2>
           <p className="text-sm text-slate-500 dark:text-slate-400 leading-relaxed mb-3">
-            Registered on Celo under <a href="https://eips.ethereum.org/EIPS/eip-8004" target="_blank" rel="noopener noreferrer" className="underline">ERC-8004</a> — a verifiable agent identity other agents&apos; tooling can check independently, not just a claim on this page.
+            Registered on Celo under <a href="https://eips.ethereum.org/EIPS/eip-8004" target="_blank" rel="noopener noreferrer" className="underline">ERC-8004</a> as agent #9687, and a verified, human-backed <a href="https://docs.abapays.com/start-here/self-agent-id" target="_blank" rel="noopener noreferrer" className="underline">Self Agent ID</a> #196 on Celo&apos;s SelfAgentRegistry — verifiable identities other agents&apos; tooling can check independently, not just a claim on this page.
           </p>
-          <a href="https://8004scan.io/agents/celo/9687" target="_blank" rel="noopener noreferrer" className="text-sm font-bold text-emerald-600 dark:text-emerald-400 hover:underline inline-flex items-center gap-1">Verify on 8004scan <ExternalLink size={12} /></a>
+          <div className="flex flex-wrap gap-x-4 gap-y-1">
+            <a href="https://8004scan.io/agents/celo/9687" target="_blank" rel="noopener noreferrer" className="text-sm font-bold text-emerald-600 dark:text-emerald-400 hover:underline inline-flex items-center gap-1">Verify on 8004scan <ExternalLink size={12} /></a>
+            <a href="https://celoscan.io/tx/0x31cd31f264e25c6128af9b4eff63cd74c5b5d348d3633856c2dee371bf6b75a4" target="_blank" rel="noopener noreferrer" className="text-sm font-bold text-emerald-600 dark:text-emerald-400 hover:underline inline-flex items-center gap-1">Self Agent ID #196 registration <ExternalLink size={12} /></a>
+          </div>
         </div>
       </section>
 
