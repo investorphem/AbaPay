@@ -191,6 +191,11 @@ export default async function AboutPage() {
                 <td className="py-2.5 text-slate-400 dark:text-slate-500">Indexed</td>
               </tr>
               <tr>
+                <td className="py-2.5 pr-4 font-bold text-slate-700 dark:text-slate-300">Celo x402 discovery (facilitator catalogue)</td>
+                <td className="py-2.5 pr-4"><a href="https://api.x402.celo.org/discovery/resources?payTo=0x5df8aE2B963165b735B18Ca86B1ea448d2AA032C" target="_blank" rel="noopener noreferrer" className="text-emerald-600 dark:text-emerald-400 hover:underline">/api/pay/x402</a></td>
+                <td className="py-2.5 text-slate-400 dark:text-slate-500">Listed, from paid x402 settlements</td>
+              </tr>
+              <tr>
                 <td className="py-2.5 pr-4 font-bold text-slate-700 dark:text-slate-300">Celo buy (skills registry)</td>
                 <td className="py-2.5 pr-4"><a href="https://github.com/celo-org/buy-skill/issues/58" target="_blank" rel="noopener noreferrer" className="text-emerald-600 dark:text-emerald-400 hover:underline">abapay/bill-payments</a></td>
                 <td className="py-2.5 text-slate-400 dark:text-slate-500">Listed (experimental), @celo/buy 0.8.5</td>

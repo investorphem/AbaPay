@@ -6,9 +6,17 @@ test-tooling fixes are left out. Full history: [commits on
 GitHub](https://github.com/investorphem/AbaPay/commits/main).
 {% endhint %}
 
+## 2026-12-09
+
+* **Listed in Celo's x402 discovery catalogue.** Celo x402 payments now settle in the x402 v2
+  format (`eip155:42220`, with the route's URL), so Celo's facilitator lists
+  `https://agents.abapays.com/api/pay/x402` in its public catalogue:
+  [api.x402.celo.org/discovery/resources](https://api.x402.celo.org/discovery/resources?payTo=0x5df8aE2B963165b735B18Ca86B1ea448d2AA032C).
+  Catalogues that read it, such as vet402 and agent402, can pick AbaPay up from there.
+
 ## 2026-12-05
 
-* **The SDKs name themselves.** `abapay-sdk` 0.5.2 (npm) and `abapay` 0.3.3 (PyPI) send
+* **The SDKs name themselves.** `abapay-sdk` 0.5.2 (npm) and `abapay-sdk` 0.3.3 (PyPI) send
   `User-Agent: abapay-sdk/0.5.2` / `abapay-python/0.3.3`, and an optional `client` puts your agent's
   own name first (`client: "my-agent/1.0"`). The reference agent sends
   `abapay-reference-agent/0.2.0`. AbaPay can then tell which payments came through them.
