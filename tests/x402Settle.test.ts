@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  isSyntheticX402Probe,
   readAuthorization,
   checkAuthorization,
   isRetryableSettleFailure,
@@ -287,5 +288,16 @@ describe('settleResponseNamesTransaction', () => {
     expect(settleResponseNamesTransaction({ success: false, transaction: '0x' })).toBe(false);
     expect(settleResponseNamesTransaction({ success: false })).toBe(false);
     expect(settleResponseNamesTransaction(null)).toBe(false);
+  });
+});
+
+describe('isSyntheticX402Probe', () => {
+  it('flags an all-zero signature and a placeholder payer', () => {
+    expect(isSyntheticX402Probe('0x5588bD3e48E3Cd13f067Ab1A0d55080d84fCCF76', '0x' + '0'.repeat(130))).toBe(true);
+    expect(isSyntheticX402Probe('0x1111111111111111111111111111111111111111', '0xabc123')).toBe(true);
+    expect(isSyntheticX402Probe('0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF', '0xabc123')).toBe(true);
+  });
+  it('leaves a real payer with a real-looking signature alone', () => {
+    expect(isSyntheticX402Probe('0x5588bD3e48E3Cd13f067Ab1A0d55080d84fCCF76', '0x1b' + 'ab'.repeat(64))).toBe(false);
   });
 });

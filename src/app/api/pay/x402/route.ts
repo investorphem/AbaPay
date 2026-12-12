@@ -8,7 +8,7 @@ import { getServiceRules, computeServiceFee, checkWebPayment } from '@/lib/servi
 import { isDuplicateElectricity } from '@/lib/parity';
 import { enqueueRefund } from '@/lib/refunds';
 import { verifyAccount } from '@/lib/deai/services';
-import { readAuthorization, checkAuthorization, isRetryableSettleFailure, settleResponseNamesTransaction, buildAuthorizationStateCall, parseAuthorizationState, transferAuthorizationTypedData, type X402Authorization } from '@/lib/x402Settle';
+import { readAuthorization, checkAuthorization, isRetryableSettleFailure, settleResponseNamesTransaction, buildAuthorizationStateCall, parseAuthorizationState, transferAuthorizationTypedData, isSyntheticX402Probe, type X402Authorization } from '@/lib/x402Settle';
 import { rpcUrlsFor } from '@/lib/chain';
 import { verifyTypedData, recoverTypedDataAddress, hashTypedData } from 'viem';
 import { getPublicClient } from '@/lib/chain';
@@ -1317,7 +1317,9 @@ async function handleX402Request(req: Request) {
         // (see sigFingerprint: with the auth fields below it, the whole value is a usable
         // authorization).
         console.error(`[Pay/x402] refused signature (${chainKey}, nonce ${auth.nonce}):`, signature);
-        sendTelegramAlert(
+        // A synthetic probe (an all-zero signature, or a placeholder payer like 0x1111…1111) is
+        // refused the same way but isn't worth a Telegram alert: no wallet signed anything.
+        if (!isSyntheticX402Probe(String(auth.from), String(signature))) sendTelegramAlert(
           `⚠️ *x402 SIGNATURE REFUSED BY THE PAYER'S ACCOUNT (${chainKey})*\n\n` +
           (payerHasCode
             ? 'The account has CODE (smart account, or an EIP-7702 delegated EOA), so the token validates via ERC-1271 — and the account refused its own signature. ecrecover is not consulted for such accounts. Sent to the contract-call rail, which these accounts sign fine.'

@@ -203,6 +203,7 @@ column platform_settings.fx_enabled boolean not null default false
 column platform_settings.fx_max_usd_per_tx numeric not null default 200
 column platform_settings.id integer not null
 column platform_settings.kill_switches jsonb default '{"BANK": true, "CABLE": true, "AIRTIME": true, "INTERNET": true, "EDUCATION": true, "ELECTRICITY": true, "MASTER_INTERNATIONAL": true}'::jsonb
+column platform_settings.monnify_low_alerted_at timestamp with time zone
 column platform_settings.nim_discount_enabled boolean not null default false
 column platform_settings.nim_discount_percent numeric not null default 0
 column platform_settings.provider_circuits jsonb not null default '{}'::jsonb
@@ -212,6 +213,7 @@ column platform_settings.verified_agent_discounts_enabled boolean not null defau
 column platform_settings.verified_agent_fee_waiver_enabled boolean not null default false
 column platform_settings.verified_agent_higher_limits_enabled boolean not null default false
 column platform_settings.verified_agent_max_ngn_per_tx numeric
+column platform_settings.vtpass_low_alerted_at timestamp with time zone
 column platform_settings.x402_facilitator_fee_usd numeric not null default 0.001
 column rate_limits.count integer not null default 0
 column rate_limits.key text not null
