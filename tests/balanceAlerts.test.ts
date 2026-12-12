@@ -8,7 +8,7 @@ import { createFakeDb, fakeSupabase, type FakeDb } from './helpers/fakeSupabase'
 vi.mock('server-only', () => ({}));
 let db: FakeDb;
 vi.mock('@/utils/supabase', () => ({ get supabaseAdmin() { return fakeSupabase(db); } }));
-const sendTelegramAlert = vi.fn(async (_text: string) => {});
+const sendTelegramAlert = vi.fn<(text: string) => Promise<void>>(async () => {});
 vi.mock('@/lib/telegram', () => ({ sendTelegramAlert }));
 vi.mock('@/lib/vtpass', () => ({ getHeaders: () => ({}) }));
 vi.mock('@/lib/monnify', () => ({ getWalletBalance: async () => ({ availableBalance: 50_000 }) }));
