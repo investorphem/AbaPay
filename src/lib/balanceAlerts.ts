@@ -3,6 +3,7 @@ import { getHeaders } from '@/lib/vtpass';
 import { getWalletBalance } from '@/lib/monnify';
 import { sendTelegramAlert } from '@/lib/telegram';
 import { isCircuitOpen, resetCircuit, type Provider } from '@/lib/circuitBreaker';
+import { supabaseAdmin as supabase } from '@/utils/supabase';
 
 // ⚡ LOW-BALANCE ALERTING — proactive, not reactive.
 //
@@ -21,6 +22,31 @@ const MONNIFY_THRESHOLD_NGN = Number(process.env.MONNIFY_LOW_BALANCE_THRESHOLD_N
 const COOLDOWN_MS = 6 * 60 * 60 * 1000; // re-alert at most once per 6h per provider while still low
 
 const lastAlertedAt: Record<'VTPASS' | 'MONNIFY', number> = { VTPASS: 0, MONNIFY: 0 };
+
+// ⚡ THE COOLDOWN IS STORED, NOT JUST REMEMBERED. The scheduled check runs from GitHub Actions every
+// 15 minutes, a fresh process each time, so a cooldown kept only in memory never applied and the
+// alert went out on every run. The last alert time lives on platform_settings (migration 050);
+// memory is only the fallback if that read fails.
+const ALERTED_COLUMN = { VTPASS: 'vtpass_low_alerted_at', MONNIFY: 'monnify_low_alerted_at' } as const;
+
+async function lastAlerted(provider: 'VTPASS' | 'MONNIFY'): Promise<number> {
+  try {
+    const { data, error } = await supabase.from('platform_settings').select(ALERTED_COLUMN[provider]).eq('id', 1).maybeSingle();
+    if (error) throw new Error(error.message);
+    const at = (data as Record<string, string | null> | null)?.[ALERTED_COLUMN[provider]];
+    const stored = at ? Date.parse(at) : 0;
+    return Math.max(Number.isFinite(stored) ? stored : 0, lastAlertedAt[provider]);
+  } catch {
+    return lastAlertedAt[provider];
+  }
+}
+
+async function markAlerted(provider: 'VTPASS' | 'MONNIFY', now: number): Promise<void> {
+  lastAlertedAt[provider] = now;
+  try {
+    await supabase.from('platform_settings').update({ [ALERTED_COLUMN[provider]]: new Date(now).toISOString() }).eq('id', 1);
+  } catch { /* memory still holds it for this process */ }
+}
 
 async function getVtpassBalance(): Promise<number | null> {
   try {
@@ -73,11 +99,11 @@ export async function checkProviderBalances(opts: { force?: boolean } = {}) {
   const vtpassBalance = await getVtpassBalance();
   await closeIfFunded('VTPASS', vtpassBalance, VTPASS_THRESHOLD_NGN).catch(() => {});
   if (vtpassBalance !== null && vtpassBalance < VTPASS_THRESHOLD_NGN) {
-    if (opts.force || now - lastAlertedAt.VTPASS > COOLDOWN_MS) {
+    if (opts.force || now - (await lastAlerted('VTPASS')) > COOLDOWN_MS) {
       await sendTelegramAlert(
         `⚠️ *VTPASS BALANCE LOW*\n\nCurrent balance: ₦${vtpassBalance.toLocaleString()} (threshold: ₦${VTPASS_THRESHOLD_NGN.toLocaleString()})\n\nFund the VTpass wallet soon — vends will start failing with "LOW WALLET BALANCE" once it runs dry, triggering automatic refunds for anyone caught by it.`
       );
-      lastAlertedAt.VTPASS = now;
+      await markAlerted('VTPASS', now);
       results.push({ provider: 'VTPASS', balance: vtpassBalance, alerted: true });
     } else {
       results.push({ provider: 'VTPASS', balance: vtpassBalance, alerted: false });
@@ -89,11 +115,11 @@ export async function checkProviderBalances(opts: { force?: boolean } = {}) {
   const monnifyBalance = await getWalletBalance();
   await closeIfFunded('MONNIFY', monnifyBalance?.availableBalance ?? null, MONNIFY_THRESHOLD_NGN).catch(() => {});
   if (monnifyBalance !== null && monnifyBalance.availableBalance < MONNIFY_THRESHOLD_NGN) {
-    if (opts.force || now - lastAlertedAt.MONNIFY > COOLDOWN_MS) {
+    if (opts.force || now - (await lastAlerted('MONNIFY')) > COOLDOWN_MS) {
       await sendTelegramAlert(
         `⚠️ *MONNIFY (MONIEPOINT) BALANCE LOW*\n\nAvailable balance: ₦${monnifyBalance.availableBalance.toLocaleString()} (threshold: ₦${MONNIFY_THRESHOLD_NGN.toLocaleString()})\n\nFund the Moniepoint business account soon — bank transfers will start failing once it runs dry, triggering automatic refunds for anyone caught by it.`
       );
-      lastAlertedAt.MONNIFY = now;
+      await markAlerted('MONNIFY', now);
       results.push({ provider: 'MONNIFY', balance: monnifyBalance.availableBalance, alerted: true });
     } else {
       results.push({ provider: 'MONNIFY', balance: monnifyBalance.availableBalance, alerted: false });

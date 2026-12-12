@@ -407,3 +407,13 @@ export function settleResponseNamesTransaction(parsed: unknown): boolean {
   const tx = p.transaction ?? p.txHash ?? p.tx_hash;
   return typeof tx === 'string' && /^0x[0-9a-fA-F]{64}$/.test(tx.trim());
 }
+
+/**
+ * A synthetic probe rather than a payer: an all-zero signature, or a placeholder payer address made
+ * of one repeated hex digit (0x0000…, 0x1111…, 0xffff…). Outside testers send these at the live
+ * endpoint. They are refused like any bad signature; this only decides that no alert is needed.
+ */
+export function isSyntheticX402Probe(payer: string, signature: string): boolean {
+  if (/^0x0*$/i.test(signature.trim())) return true;
+  return /^0x([0-9a-f])\1{39}$/i.test(payer.trim());
+}
