@@ -6,6 +6,12 @@ test-tooling fixes are left out. Full history: [commits on
 GitHub](https://github.com/investorphem/AbaPay/commits/main).
 {% endhint %}
 
+## 2026-12-12
+
+* **Bank transfers from the reference agent.** `abapay-reference-agent` 0.3.0 adds
+  `pay bank <bank code> <account> <naira>` and `banks <name>` for agents with a verified Self Agent ID.
+  The account holder's name is shown with the price before anything is signed.
+
 ## 2026-12-09
 
 * **Listed in Celo's x402 discovery catalogue.** Celo x402 payments now settle in the x402 v2
