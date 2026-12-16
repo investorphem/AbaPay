@@ -46,6 +46,7 @@ export interface GrantPayment {
   integration: 'x402' | 'MCP' | 'A2A' | 'app';
   erc8004_id: string | null;
   self_agent: string | null;
+  /** The serviceType from the vault's PaymentReceived event. x402 transfers carry none on chain, so it's empty for them. */
   service: string;
   request_id: string | null;
   /** On chain, but AbaPay has no order for it. */
@@ -120,6 +121,7 @@ export function excludedWallets(): Set<string> {
 type OnchainRow = {
   tx_hash: string; log_index: number; block_time: string; contract: string; payer: string;
   token_symbol: string; amount_usd: number | string; rail: 'direct' | 'agent' | 'x402';
+  service_type: string | null;
 };
 type TxRow = {
   id: string; status: string; tx_hash: string; x402_settle_tx: string | null; request_id: string | null;
@@ -202,7 +204,7 @@ export async function buildGrantReport(fromIso: string, toIso: string): Promise<
 
 async function windowReport(fromIso: string, toIso: string): Promise<WindowReport> {
   const onchain = await pagedRows<OnchainRow>((a, b) => supabase.from('onchain_payments')
-    .select('tx_hash, log_index, block_time, contract, payer, token_symbol, amount_usd, rail')
+    .select('tx_hash, log_index, block_time, contract, payer, token_symbol, amount_usd, rail, service_type')
     .eq('chain', 'CELO')
     .gte('block_time', fromIso).lt('block_time', toIso)
     .order('block_time', { ascending: true }).range(a, b));
@@ -277,7 +279,7 @@ async function windowReport(fromIso: string, toIso: string): Promise<WindowRepor
       tx_hash: hash, date: r.block_time, token: r.token_symbol, amount: Number(r.amount_usd) || 0,
       sender, recipient: lower(r.contract), agent, integration,
       erc8004_id: erc?.id ?? client?.declared_agent_id ?? null, self_agent: selfAgent,
-      service: order ? `${order.network || ''} ${order.service_category || ''}`.trim() : '',
+      service: r.service_type || '',
       request_id: order?.request_id ?? null, onchain_only: !order,
     });
   }
@@ -319,7 +321,7 @@ const csvCell = (v: unknown) => {
 
 /** The CSV the final report attaches: one row per counted payment, every figure from the chain. */
 export function grantReportCsv(report: GrantReport): string {
-  const head = ['tx_hash', 'date', 'token', 'amount', 'sender', 'recipient', 'agent', 'integration', 'erc8004_id', 'self_agent', 'service', 'abapay_order', 'celoscan'];
-  const lines = report.payments.map((p) => [p.tx_hash, p.date, p.token, p.amount, p.sender, p.recipient, p.agent, p.integration, p.erc8004_id, p.self_agent, p.service, p.onchain_only ? 'no' : 'yes', `https://celoscan.io/tx/${p.tx_hash}`].map(csvCell).join(','));
+  const head = ['tx_hash', 'date', 'token', 'amount', 'sender', 'recipient', 'agent', 'integration', 'erc8004_id', 'self_agent', 'service', 'celoscan'];
+  const lines = report.payments.map((p) => [p.tx_hash, p.date, p.token, p.amount, p.sender, p.recipient, p.agent, p.integration, p.erc8004_id, p.self_agent, p.service, `https://celoscan.io/tx/${p.tx_hash}`].map(csvCell).join(','));
   return [head.join(','), ...lines].join('\n') + '\n';
 }

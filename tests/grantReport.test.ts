@@ -205,14 +205,30 @@ describe('buildGrantReport — counted from the chain', () => {
     expect(r.met).toMatchObject({ payments: true, wallets: true, volume: true });
   });
 
-  it('writes the CSV the final report attaches, saying which payments have an AbaPay order', async () => {
+  it('writes the CSV the final report attaches, one row per counted payment and no AbaPay order column', async () => {
     const a = chain({ payer: W1, amount_usd: 2 });
     db.tables.onchain_payments = [a, chain({ payer: W3 })];
     db.tables.transactions = [order(a, {})];
     const csv = grantReportCsv(await buildGrantReport(...WINDOW));
     const [head, ...rows] = csv.trim().split('\n');
-    expect(head).toBe('tx_hash,date,token,amount,sender,recipient,agent,integration,erc8004_id,self_agent,service,abapay_order,celoscan');
-    expect(rows.find((l) => l.includes(W1))).toContain(',yes,https://celoscan.io/tx/0x');
-    expect(rows.find((l) => l.includes(W3))).toContain(',no,https://celoscan.io/tx/0x');
+    expect(head).toBe('tx_hash,date,token,amount,sender,recipient,agent,integration,erc8004_id,self_agent,service,celoscan');
+    expect(rows).toHaveLength(2);
+    for (const r of rows) expect(r.split(',')).toHaveLength(12);
+    expect(rows.find((l) => l.includes(W1))).toMatch(/,https:\/\/celoscan\.io\/tx\/0x[0-9a-f]+$/);
+    expect(rows.find((l) => l.includes(W3))).toMatch(/,https:\/\/celoscan\.io\/tx\/0x[0-9a-f]+$/);
+  });
+
+  it("takes each payment's service from the chain, never from AbaPay's order", async () => {
+    const relayed = chain({ payer: W1, rail: 'agent', service_type: 'ELECTRICITY' });
+    const x402 = chain({ payer: W3 });
+    db.tables.onchain_payments = [relayed, x402];
+    db.tables.transactions = [
+      order(relayed, { payment_method: 'AGENT_RELAY', source_channel: 'MCP', service_category: 'AIRTIME', network: 'MTN' }),
+      order(x402, {}),
+    ];
+    const r = await buildGrantReport(...WINDOW);
+    expect(r.payments.find((p) => p.sender === W1.toLowerCase())?.service).toBe('ELECTRICITY');
+    // An x402 transfer carries no service on chain, so the order's MTN AIRTIME is not used.
+    expect(r.payments.find((p) => p.sender === W3.toLowerCase())?.service).toBe('');
   });
 });
