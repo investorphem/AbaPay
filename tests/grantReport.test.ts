@@ -205,15 +205,15 @@ describe('buildGrantReport — counted from the chain', () => {
     expect(r.met).toMatchObject({ payments: true, wallets: true, volume: true });
   });
 
-  it('writes the CSV the final report attaches, one row per counted payment and no AbaPay order column', async () => {
+  it('writes the CSV the final report attaches, one row per counted payment, without order, agent, Self agent or service columns', async () => {
     const a = chain({ payer: W1, amount_usd: 2 });
     db.tables.onchain_payments = [a, chain({ payer: W3 })];
     db.tables.transactions = [order(a, {})];
     const csv = grantReportCsv(await buildGrantReport(...WINDOW));
     const [head, ...rows] = csv.trim().split('\n');
-    expect(head).toBe('tx_hash,date,token,amount,sender,recipient,agent,integration,erc8004_id,self_agent,service,celoscan');
+    expect(head).toBe('tx_hash,date,token,amount,sender,recipient,integration,erc8004_id,celoscan');
     expect(rows).toHaveLength(2);
-    for (const r of rows) expect(r.split(',')).toHaveLength(12);
+    for (const r of rows) expect(r.split(',')).toHaveLength(9);
     expect(rows.find((l) => l.includes(W1))).toMatch(/,https:\/\/celoscan\.io\/tx\/0x[0-9a-f]+$/);
     expect(rows.find((l) => l.includes(W3))).toMatch(/,https:\/\/celoscan\.io\/tx\/0x[0-9a-f]+$/);
   });
