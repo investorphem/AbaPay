@@ -92,7 +92,7 @@ describe('buildGrantReport — counted from the chain', () => {
     expect(r.excluded).toEqual({ excluded_wallet: 1, abapay_web_app_or_own_agent: 2, app_payer_not_registered: 0, not_delivered: 1, relayer_without_order: 1 });
     expect(r.agents.find((a) => a.agent.startsWith('Earmark'))).toMatchObject({ integrations: ['x402', 'app'], payments: 2 });
     expect(r.agents.filter((a) => a.identified).map((a) => a.agent).sort()).toEqual(['Claude (OAuth client)', 'Earmark (ERC-8004 #9806)']);
-    expect(r.agents.find((a) => !a.identified)).toMatchObject({ agent: 'Unidentified x402 payers (no AbaPay order)', payments: 1 });
+    expect(r.agents.find((a) => !a.identified)).toMatchObject({ agent: 'Unidentified x402 payers', payments: 1 });
     expect(r.agents.find((a) => a.agent.startsWith('Claude'))).toMatchObject({ integrations: ['MCP'], self_agent: 'verified #42' });
     expect(r.payments.find((p) => p.sender === W3)).toMatchObject({ onchain_only: true, amount: 0.5, recipient: VAULT });
     expect(r.indexed).toEqual({ block: 81444642, at: '2026-11-10T13:00:00Z' });
