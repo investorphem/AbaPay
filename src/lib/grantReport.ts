@@ -321,7 +321,7 @@ const csvCell = (v: unknown) => {
 
 /** The CSV the final report attaches: one row per counted payment, every figure from the chain. */
 export function grantReportCsv(report: GrantReport): string {
-  const head = ['tx_hash', 'date', 'token', 'amount', 'sender', 'recipient', 'agent', 'integration', 'erc8004_id', 'self_agent', 'service', 'celoscan'];
-  const lines = report.payments.map((p) => [p.tx_hash, p.date, p.token, p.amount, p.sender, p.recipient, p.agent, p.integration, p.erc8004_id, p.self_agent, p.service, `https://celoscan.io/tx/${p.tx_hash}`].map(csvCell).join(','));
+  const head = ['tx_hash', 'date', 'token', 'amount', 'sender', 'recipient', 'integration', 'erc8004_id', 'celoscan'];
+  const lines = report.payments.map((p) => [p.tx_hash, p.date, p.token, p.amount, p.sender, p.recipient, p.integration, p.erc8004_id, `https://celoscan.io/tx/${p.tx_hash}`].map(csvCell).join(','));
   return [head.join(','), ...lines].join('\n') + '\n';
 }
