@@ -48,9 +48,12 @@ export default function Snowfall() {
 
     const draw = () => {
       ctx.clearRect(0, 0, width, height);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
-      ctx.strokeStyle = 'rgba(100, 116, 139, 0.35)'; // keeps flakes visible on light backgrounds
-      ctx.lineWidth = 0.6;
+      // White snow is invisible on the light theme's near-white background, so in light mode the
+      // flakes are a soft icy blue. Checked every frame, so switching theme recolours them at once.
+      const dark = document.documentElement.classList.contains('dark');
+      ctx.fillStyle = dark ? 'rgba(255, 255, 255, 0.9)' : 'rgba(96, 165, 250, 0.75)';
+      ctx.strokeStyle = dark ? 'rgba(100, 116, 139, 0.35)' : 'rgba(37, 99, 235, 0.45)';
+      ctx.lineWidth = dark ? 0.6 : 0.8;
       for (const f of flakes) {
         f.y += f.speed;
         f.phase += 0.01;
