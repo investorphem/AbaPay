@@ -3,6 +3,7 @@ import { explorerTxUrl } from '@/lib/chain';
 import { logoForServiceId } from '@/lib/providerFallback';
 import { issuesTokenOrPin } from '@/lib/purchasedCode';
 import Link from 'next/link';
+import FestiveLogo from '@/components/FestiveLogo';
 import type { Metadata } from 'next';
 
 // ⚡ PUBLIC, SHAREABLE RECEIPT PAGE — the "premium transaction page" surfaced from MCP's
@@ -81,8 +82,10 @@ export default async function ReceiptPage({ params }: { params: Promise<{ reques
         <div className="bg-[#15151a] border border-slate-800/60 rounded-[2rem] p-8 sm:p-10 shadow-2xl">
           <div className="flex items-center justify-between mb-8">
             <div className="flex items-center gap-3">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/logo.png" alt="AbaPay" className="h-7 w-auto" />
+              <FestiveLogo>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/logo.png" alt="AbaPay" className="h-7 w-auto" />
+              </FestiveLogo>
               <span className="text-xl font-black tracking-tight">AbaPay</span>
             </div>
             <span className="text-xs font-bold uppercase tracking-widest text-slate-500 border border-slate-800 rounded-full px-3 py-1">

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import FestiveLogo from '@/components/FestiveLogo';
 import { networkForPhone, NETWORK_DATA_SERVICES, NETWORK_LABEL } from '@/lib/phoneNetwork';
 import { init, getHostNetwork, type NimiqProvider } from '@nimiq/mini-app-sdk';
 import { Phone, Wifi, Lightbulb, Tv, GraduationCap, Landmark, Globe2, Loader2, CheckCircle2, XCircle, ExternalLink, Copy, Check, ChevronLeft, ChevronDown, Search, X, Home, History as HistoryIcon, Clock, Send, ShieldCheck, LogOut, Wallet } from 'lucide-react';
@@ -869,8 +870,10 @@ function Centered({ children, footer = false }: { children: React.ReactNode; foo
 function Brand() {
   return (
     <div className="flex items-center gap-2">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/abapay-logo.svg" alt="" width={28} height={28} className="object-contain" />
+      <FestiveLogo>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/abapay-logo.svg" alt="" width={28} height={28} className="object-contain" />
+      </FestiveLogo>
       <span className="font-black tracking-tight">AbaPay <span className="text-[#E9B213]">NIM</span></span>
     </div>
   );
