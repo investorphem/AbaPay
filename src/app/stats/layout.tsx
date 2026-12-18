@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import Image from 'next/image';
+import FestiveLogo from '@/components/FestiveLogo';
 import ThemeToggle from '../agents/ThemeToggle';
 import StatsNav from './StatsNav';
 import { statsHref } from '@/lib/onchain/statsUrl';
@@ -26,7 +27,7 @@ export default function StatsLayout({ children }: { children: React.ReactNode })
       <div className="max-w-6xl mx-auto px-4 sm:px-8 lg:px-12 py-4 sm:py-8 pb-16">
         <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 mb-8">
           <Link href={statsHref()} className="flex items-center gap-2 font-black tracking-tight text-lg text-slate-900 dark:text-white flex-shrink-0">
-            <Image src="/logo.png" alt="" width={28} height={28} className="object-contain" priority />
+            <FestiveLogo><Image src="/logo.png" alt="" width={28} height={28} className="object-contain" priority /></FestiveLogo>
             AbaPay <span className="text-emerald-500">Analytics</span>
           </Link>
           <div className="flex items-center gap-4 sm:gap-6 order-3 sm:order-none w-full sm:w-auto">

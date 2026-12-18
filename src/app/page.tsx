@@ -25,6 +25,7 @@ import PointsBadge from "@/components/PointsBadge";
 import DataVariationsUI from "@/components/DataVariationsUI"; 
 import AppFooter from "@/components/AppFooter"; 
 import Snowfall from "@/components/Snowfall";
+import FestiveLogo from "@/components/FestiveLogo";
 import { AgentHub } from "@/components/AgentHub";
 import { AIChat } from "@/components/AIChat";
 import {
@@ -3916,7 +3917,7 @@ export default function Home() {
              on narrow screens or larger system display-scale settings. ⚡ */}
         <div className="flex flex-wrap justify-between items-center gap-y-3 bg-white dark:bg-[#111114] p-4 md:p-5 rounded-3xl md:rounded-[2rem] shadow-sm border border-slate-100 dark:border-slate-800/60 mb-6 md:mb-8 transition-colors">
           <div className="flex items-center gap-3 min-w-0">
-            <img src="/logo.png" alt="AbaPay" className="h-10 md:h-12 w-auto object-contain transition-all shrink-0" />
+            <FestiveLogo><img src="/logo.png" alt="AbaPay" className="h-10 md:h-12 w-auto object-contain transition-all shrink-0" /></FestiveLogo>
             <div className="flex flex-col min-w-0">
               <span className="text-xl md:text-2xl font-black text-slate-900 dark:text-white leading-none tracking-tight transition-colors truncate">AbaPay<span className="text-emerald-500">.</span></span>
               <span className="text-[8px] md:text-[9px] font-black uppercase text-slate-400 dark:text-slate-500 tracking-widest mt-1 truncate">Seamless Payments.</span>
