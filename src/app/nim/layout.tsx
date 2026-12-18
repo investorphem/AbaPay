@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import Snowfall from '@/components/Snowfall';
 
 // ⚡ nim.abapays.com — AbaPay as a Nimiq Pay mini app, paid in NIM only. middleware.ts rewrites the
 // nim.abapays.com host onto this route tree. The page runs inside Nimiq Pay's WebView, where the
@@ -19,5 +20,5 @@ export const viewport: Viewport = {
 };
 
 export default function NimLayout({ children }: { children: React.ReactNode }) {
-  return <main className="min-h-screen bg-[#F8F8F8] dark:bg-[#14162B] text-[#1F2348] dark:text-slate-100 font-sans">{children}</main>;
+  return <main className="min-h-screen bg-[#F8F8F8] dark:bg-[#14162B] text-[#1F2348] dark:text-slate-100 font-sans"><Snowfall />{children}</main>;
 }

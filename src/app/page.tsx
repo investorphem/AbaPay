@@ -24,6 +24,7 @@ import { ReceiptModal, SelectionModal } from "@/components/Modals";
 import PointsBadge from "@/components/PointsBadge"; 
 import DataVariationsUI from "@/components/DataVariationsUI"; 
 import AppFooter from "@/components/AppFooter"; 
+import Snowfall from "@/components/Snowfall";
 import { AgentHub } from "@/components/AgentHub";
 import { AIChat } from "@/components/AIChat";
 import {
@@ -3608,6 +3609,7 @@ export default function Home() {
     // blobs below. Applied unconditionally, it clips `position: fixed` descendants (the
     // AIChat bubble, the header agent badge) on mobile WebKit, hiding them entirely.
     <main className="min-h-screen bg-slate-50 dark:bg-black text-slate-900 dark:text-slate-100 font-sans p-4 md:p-8 lg:p-12 flex flex-col items-center justify-start md:justify-center pb-20 md:pb-12 relative md:overflow-hidden transition-colors">
+      <Snowfall />
       <style>{`.no-scrollbar::-webkit-scrollbar { display: none; } .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }`}</style>
 
       {/* ⚡ 2. NEW: Premium Ambient Web3 Glows (Only visible on PC) ⚡ */}
