@@ -21,8 +21,9 @@ import { getDiscoveryStats } from "@/lib/discoveryStats";
 // (README.md, the main dashboards) — but this site's audience is Celo agent infrastructure
 // specifically. Every number, address and endpoint across this whole /agents/* tree is Celo
 // mainnet only.
-// The hero numbers come from the on-chain index, which gains rows every 15 minutes.
-export const revalidate = 600;
+// The hero numbers come from the on-chain index, which gains rows every 15 minutes. Rebuilt
+// hourly, not more often: on the Hobby plan every rebuild spends the monthly Active CPU budget.
+export const revalidate = 3600;
 
 export const metadata: Metadata = {
   title: "AbaPay Rails — Celo Agent Payment Infrastructure",
@@ -262,7 +263,7 @@ export default async function AgentsHomePage() {
         ))}
       </section>
       <p className="text-xs text-slate-400 dark:text-slate-500 mb-6 px-2">
-        Celo mainnet only, read from the chain every 15 minutes. &quot;Agent-native&quot; is x402 plus agent-relayer volume, as a share of total volume. <a href={statsHref("/celo")} className="underline hover:text-emerald-500">Charts and every transaction on stats.abapays.com →</a>
+        Celo mainnet only, read from the chain and updated hourly. &quot;Agent-native&quot; is x402 plus agent-relayer volume, as a share of total volume. <a href={statsHref("/celo")} className="underline hover:text-emerald-500">Charts and every transaction on stats.abapays.com →</a>
       </p>
 
       {/* RAIL BREAKDOWN — same three rails agentNativePct is derived from (Direct wallet,

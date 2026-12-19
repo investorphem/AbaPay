@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   alternates: { canonical: 'https://stats.abapays.com/celo' },
 };
 
-export const revalidate = 300;
+export const revalidate = 900;
 
 export default function CeloStatsPage() {
   return <StatsView chain="CELO" />;

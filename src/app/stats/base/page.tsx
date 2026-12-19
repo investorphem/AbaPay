@@ -7,7 +7,7 @@ export const metadata: Metadata = {
   alternates: { canonical: 'https://stats.abapays.com/base' },
 };
 
-export const revalidate = 300;
+export const revalidate = 900;
 
 export default function BaseStatsPage() {
   return <StatsView chain="BASE" />;
