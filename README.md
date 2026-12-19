@@ -703,7 +703,7 @@ stickiness, and a DAU/WAU/MAU line chart. Then come the latest payments, each
 linked to its transaction. Every panel has a description, a "How it's calculated" note, a
 camera button that saves the panel as a PNG, a shareable link (`#panel-id`), and a
 footer naming the chain and date, so an image of one panel stands on its own. Times are Nigerian
-time (WAT) and days are Lagos days (migration 040). An open page refreshes its data every 5
+time (WAT) and days are Lagos days (migration 040). An open page refreshes its data every 15
 minutes. Charts use Recharts. `/api/onchain/export?chain=CELO` (or `BASE`, or `ALL`) downloads the full
 list as CSV. The agents home page's hero numbers come from the same index.
 

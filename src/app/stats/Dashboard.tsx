@@ -296,10 +296,10 @@ function Donut({ data, format }: { data: { name: string; value: number; detail?:
 export default function Dashboard({ d }: { d: DashboardData }) {
   const [range, setRange] = useState<RangeKey>('30');
   const router = useRouter();
-  // Live while open: re-fetch the page's data every 5 minutes without a reload (the range
+  // Live while open: re-fetch the page's data every 15 minutes without a reload (the range
   // choice and any open notes are kept). New payments reach the index every 15 minutes.
   useEffect(() => {
-    const t = setInterval(() => router.refresh(), 5 * 60_000);
+    const t = setInterval(() => router.refresh(), 15 * 60_000);
     return () => clearInterval(t);
   }, [router]);
   // Every calendar day from the first payment to today, so days with no payments show as gaps.

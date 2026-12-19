@@ -7,8 +7,9 @@ export const metadata: Metadata = {
   alternates: { canonical: 'https://stats.abapays.com/' },
 };
 
-// Re-read the index at most every 5 minutes. It only gains rows every 15.
-export const revalidate = 300;
+// Re-read the index at most every 15 minutes, as often as it gains rows (more often would only
+// spend the Hobby plan's monthly Active CPU budget).
+export const revalidate = 900;
 
 export default function StatsOverviewPage() {
   return <StatsView chain={null} />;
