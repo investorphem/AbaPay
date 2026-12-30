@@ -8,6 +8,7 @@ export interface TransactionRow {
   amount_naira: number;
   amount_usdt: number;
   api_response: string | null;
+  bank_session_id: string | null;
   blockchain: string | null;
   client_ip: string | null;
   contact_details: string | null;
