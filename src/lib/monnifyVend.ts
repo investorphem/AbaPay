@@ -3,7 +3,7 @@ import { supabaseAdmin as supabase } from '@/utils/supabase';
 import { sendTelegramAlert } from '@/lib/telegram';
 import { buildReceiptEmail } from '@/lib/receiptEmail';
 import { enqueueRefund } from '@/lib/refunds';
-import { initiateTransfer, getTransferStatus, classifyTransferStatus, extractMonnifyFailureReason, extractMonnifyUserFailureReason, friendlyMonnifyError, isInsufficientBalanceError } from '@/lib/monnify';
+import { initiateTransfer, getTransferStatus, classifyTransferStatus, extractMonnifyFailureReason, extractMonnifyUserFailureReason, extractMonnifySessionId, friendlyMonnifyError, isInsufficientBalanceError } from '@/lib/monnify';
 import { checkProviderBalances } from '@/lib/balanceAlerts';
 import { tripCircuit } from '@/lib/circuitBreaker';
 import type { VendInput, VendResult } from '@/lib/vend';
@@ -110,6 +110,22 @@ export interface FinalizeParams {
 }
 
 /**
+ * Saves the interbank Session ID on the order, so a transfer can be traced at either bank. The
+ * first one recorded is kept. Separate from the status update on purpose: a failure here is
+ * logged and must never stop an order from completing or being refunded.
+ */
+async function recordBankSessionId(txHash: string, raw: unknown): Promise<void> {
+  const sessionId = extractMonnifySessionId(raw);
+  if (!sessionId) return;
+  try {
+    const { error } = await supabase.from('transactions').update({ bank_session_id: sessionId }).eq('tx_hash', txHash).is('bank_session_id', null);
+    if (error) console.error('[Monnify] Session ID not saved:', error.message);
+  } catch (e) {
+    console.error('[Monnify] Session ID not saved:', errorMessage(e));
+  }
+}
+
+/**
  * Shared finalization for a Monnify transfer outcome — used by the initiate call above
  * (when Monnify answers synchronously), the webhook, AND the reconcile sweep. All three
  * funnel through here so there is exactly one success/failure side-effect implementation.
@@ -120,6 +136,10 @@ export interface FinalizeParams {
 export async function finalizeMonnifyTransfer(p: FinalizeParams): Promise<VendResult> {
   const { data: record } = await supabase.from('transactions').select('*').eq('tx_hash', p.txHash).single();
   if (!record) return { success: false, status: 'FAILED_VENDING', message: 'Transaction record not found.' };
+
+  // Before the already-resolved check: the webhook may carry the Session ID after a status check
+  // without one has already completed the order.
+  await recordBankSessionId(p.txHash, p.raw);
 
   if (record.status === 'SUCCESS' || record.status === 'FAILED_VENDING') {
     // Already resolved by another caller (webhook vs. sweep race, or a retry).

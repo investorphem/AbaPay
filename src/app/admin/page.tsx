@@ -1696,6 +1696,9 @@ Switch the selected account in your wallet to the owner and click again. You sta
                                 straight into Monnify's own dashboard search rather than guessing
                                 which generic "ID" field to use. */}
                             <p className="text-slate-300 font-mono text-[10px] tracking-wider mb-0.5">{tx.service_category === 'BANK' ? 'Monnify Ref' : 'ID'}: {tx.request_id || 'N/A'}</p>
+                            {tx.service_category === 'BANK' && tx.bank_session_id && (
+                              <p className="text-slate-300 font-mono text-[10px] tracking-wider mb-0.5 break-all">Session ID: {tx.bank_session_id}</p>
+                            )}
                             {tx.service_category === 'BANK' && tx.customer_name && (
                               <p className="text-[9px] text-emerald-500 font-bold mb-1">✓ {tx.customer_name}</p>
                             )}

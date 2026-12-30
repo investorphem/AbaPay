@@ -343,7 +343,9 @@ separate Monnify merchant account.
    `https://www.abapays.com/api/monnify/webhook` specifically in the **Disbursement** field
    (verify your canonical domain first — Monnify does not follow redirects, same trap as every
    other webhook in this app). The webhook is signed with `MONNIFY_SECRET_KEY`
-   (HMAC-SHA512, `monnify-signature` header) — nothing extra to generate.
+   (HMAC-SHA512, `monnify-signature` header) — nothing extra to generate. The webhook and the
+   status check also carry the transfer's interbank Session ID, saved as
+   `transactions.bank_session_id` (migration `051`) and shown on the order in Admin.
 7. Once ready for real money: apply for/fund a **live** Monnify account, rotate all four values
    above to the live equivalents, and set `MONNIFY_MODE=live` (or just delete it, since it then
    falls back to `NEXT_PUBLIC_APP_MODE`, which is already `live`).

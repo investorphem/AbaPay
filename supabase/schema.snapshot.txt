@@ -291,6 +291,7 @@ column transactions.account_number text not null
 column transactions.amount_naira numeric not null
 column transactions.amount_usdt numeric not null
 column transactions.api_response text
+column transactions.bank_session_id text
 column transactions.blockchain text default 'CELO'::text
 column transactions.client_ip text
 column transactions.contact_details text

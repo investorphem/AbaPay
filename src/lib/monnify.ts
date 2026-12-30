@@ -379,6 +379,18 @@ function extractMonnifyRawFailureText(raw: unknown): string | undefined {
     || undefined;
 }
 
+/**
+ * The interbank Session ID of a transfer: what the sending and receiving banks use to trace it.
+ * The status check nests it under `responseBody`, the webhook under `eventData`. Null until the
+ * transfer has gone out to the destination bank. Only a string is accepted: a 30-digit id parsed
+ * as a number would already have lost its last digits.
+ */
+export function extractMonnifySessionId(raw: unknown): string | null {
+  const r = raw as { responseBody?: { sessionId?: unknown } | null; eventData?: { sessionId?: unknown } | null } | null | undefined;
+  const id = r?.responseBody?.sessionId ?? r?.eventData?.sessionId;
+  return typeof id === 'string' && /^[A-Za-z0-9-]{1,64}$/.test(id.trim()) ? id.trim() : null;
+}
+
 export function extractMonnifyFailureReason(raw: unknown): string {
   return friendlyMonnifyError(extractMonnifyRawFailureText(raw));
 }
