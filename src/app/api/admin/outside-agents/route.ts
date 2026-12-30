@@ -15,7 +15,7 @@ import { decodeProof, fromBytea, markBankPayoutPaid, PAYOUT_LIST_COLUMNS, refund
 // GET                         settings + payouts (newest first; AWAITING ones always included)
 // GET ?proof=<payout id>      that payout's receipt
 // POST { policy, confirmSignature, confirmTimestamp }   save the switches and caps (fresh signature)
-// POST { payout: { id, action: 'paid', reference, proof?, note? } }   record a sent transfer
+// POST { payout: { id, action: 'paid', reference, sameBank?, proof, note? } }   record a sent transfer
 // POST { payout: { id, action: 'refund', reason } }                   not sent: refund the agent
 // POST { fx, confirmSignature, confirmTimestamp }   Textile FX / cNGN switches and limits (fresh signature)
 
@@ -120,7 +120,7 @@ export async function POST(req: Request) {
         proof = decodeProof(String(p.proof));
         if (!proof) return NextResponse.json({ success: false, message: 'The receipt must be a PNG, JPEG, WebP or PDF of at most 2 MB.' }, { status: 400 });
       }
-      const r = await markBankPayoutPaid({ payoutId: id, reference: String(p.reference || ''), proof, note: p.note ? String(p.note) : null, admin });
+      const r = await markBankPayoutPaid({ payoutId: id, reference: String(p.reference || ''), sameBank: p.sameBank === true, proof, note: p.note ? String(p.note) : null, admin });
       return r.ok ? NextResponse.json({ success: true }) : NextResponse.json({ success: false, message: r.error }, { status: 400 });
     }
     if (p.action === 'refund') {

@@ -51,6 +51,8 @@ export async function fetchCountries(): Promise<IntlCountry[]> {
     const res = await fetch(`${vtpassBaseUrl()}/get-international-airtime-countries`, {
       method: 'GET',
       headers: getHeaders(),
+      // /agents/about loads this while the site builds: without a limit, a hung VTpass fails the build.
+      signal: AbortSignal.timeout(15_000),
     });
     const data = await res.json();
 

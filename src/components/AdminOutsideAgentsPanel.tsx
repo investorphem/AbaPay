@@ -52,7 +52,7 @@ export function AdminOutsideAgentsPanel({ adminHeaders, onSignAdminAction }: Pro
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
-  const [paying, setPaying] = useState<Record<string, { reference: string; note: string; file: File | null }>>({});
+  const [paying, setPaying] = useState<Record<string, { reference: string; sameBank: boolean; note: string; file: File | null }>>({});
 
   const apply = useCallback((d: { success?: boolean; message?: string; settings?: Record<string, unknown>; payouts?: Payout[]; fx?: { settings?: Record<string, unknown> | null; wallet?: { address: string; usdt: number; cngn: number } | null; conversions?: Conversion[] } }) => {
       if (!d.success) { setMsg(d.message || "Could not load."); return; }
@@ -115,13 +115,14 @@ export function AdminOutsideAgentsPanel({ adminHeaders, onSignAdminAction }: Pro
 
   const markPaid = async (p: Payout) => {
     const entry = paying[p.id];
-    if (!entry?.reference.trim()) { setMsg("Enter the transfer reference first."); return; }
+    if (!entry?.reference.trim()) { setMsg(entry?.sameBank ? "Enter the bank's transaction number first." : "Enter the Session ID first."); return; }
+    if (!entry.file) { setMsg("Attach the bank receipt first."); return; }
     setBusy(true); setMsg("");
     try {
-      const proof = entry.file ? await readFile(entry.file) : undefined;
+      const proof = await readFile(entry.file);
       const res = await fetch("/api/admin/outside-agents", {
         method: "POST", headers: { "Content-Type": "application/json", ...adminHeaders },
-        body: JSON.stringify({ payout: { id: p.id, action: "paid", reference: entry.reference, note: entry.note || undefined, proof } }),
+        body: JSON.stringify({ payout: { id: p.id, action: "paid", reference: entry.reference, sameBank: entry.sameBank, note: entry.note || undefined, proof } }),
       });
       const d = await res.json();
       setMsg(d.success ? `Recorded: ${naira(p.amount_ngn)} to ${p.account_name || p.account_number}. The agent can now read the reference and receipt.` : d.message || "Not saved.");
@@ -250,7 +251,7 @@ export function AdminOutsideAgentsPanel({ adminHeaders, onSignAdminAction }: Pro
         <h3 className="text-xs font-black uppercase tracking-widest text-slate-300 flex items-center gap-2"><Landmark size={14} /> Bank payouts to send ({awaiting.length})</h3>
         {awaiting.length === 0 && <p className="text-xs text-slate-500">Nothing waiting.</p>}
         {awaiting.map((p) => {
-          const e = paying[p.id] || { reference: "", note: "", file: null };
+          const e = paying[p.id] || { reference: "", sameBank: false, note: "", file: null };
           const set = (patch: Partial<typeof e>) => setPaying({ ...paying, [p.id]: { ...e, ...patch } });
           return (
             <div key={p.id} className="border border-amber-700/40 bg-amber-950/10 rounded-xl p-4 space-y-2">
@@ -261,13 +262,17 @@ export function AdminOutsideAgentsPanel({ adminHeaders, onSignAdminAction }: Pro
               <p className="text-sm text-slate-200"><strong>{p.account_name || "Name not verified"}</strong> · {p.bank_name || `bank ${p.bank_code}`} · <span className="font-mono">{p.account_number}</span></p>
               <a href={`https://celoscan.io/tx/${p.tx_hash}`} target="_blank" rel="noopener noreferrer" className="text-[10px] text-emerald-400 inline-flex items-center gap-1 font-mono">{p.tx_hash.slice(0, 14)}… <ExternalLink size={10} /></a>
               <div className="grid sm:grid-cols-3 gap-2">
-                <input placeholder="Transfer reference" value={e.reference} onChange={(ev) => set({ reference: ev.target.value })} className="bg-[#1a1a1f] border border-slate-800 rounded-lg px-3 py-2 text-sm text-white" />
+                <input placeholder={e.sameBank ? "Transaction number" : "Session ID (30 digits)"} value={e.reference} onChange={(ev) => set({ reference: ev.target.value })} className="bg-[#1a1a1f] border border-slate-800 rounded-lg px-3 py-2 text-sm text-white" />
                 <input placeholder="Note (optional)" value={e.note} onChange={(ev) => set({ note: ev.target.value })} className="bg-[#1a1a1f] border border-slate-800 rounded-lg px-3 py-2 text-sm text-white" />
                 <label className="bg-[#1a1a1f] border border-slate-800 rounded-lg px-3 py-2 text-xs text-slate-300 inline-flex items-center gap-2 cursor-pointer truncate">
-                  <Upload size={12} /> {e.file ? e.file.name : "Receipt (PNG/JPG/PDF, 2 MB)"}
+                  <Upload size={12} /> {e.file ? e.file.name : "Receipt, required (PNG/JPG/PDF, 2 MB)"}
                   <input type="file" accept="image/png,image/jpeg,image/webp,application/pdf" className="hidden" onChange={(ev) => set({ file: ev.target.files?.[0] || null })} />
                 </label>
               </div>
+              <label className="flex items-center gap-2 text-[11px] text-slate-400 cursor-pointer">
+                <input type="checkbox" className="accent-emerald-600" checked={e.sameBank} onChange={(ev) => set({ sameBank: ev.target.checked })} />
+                Same bank: sent within one bank, so the receipt has no Session ID
+              </label>
               <div className="flex gap-2">
                 <button type="button" disabled={busy} onClick={() => markPaid(p)} className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-xs font-bold disabled:opacity-50">Mark sent</button>
                 <button type="button" disabled={busy} onClick={() => refund(p)} className="px-4 py-2 rounded-lg bg-slate-800 text-slate-200 text-xs font-bold disabled:opacity-50 inline-flex items-center gap-1"><Undo2 size={12} /> Refund instead</button>

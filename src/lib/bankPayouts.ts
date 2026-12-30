@@ -125,24 +125,45 @@ export function fromBytea(v: unknown): Buffer | null {
   return Buffer.from(v.slice(2), 'hex');
 }
 
-export async function markBankPayoutPaid(p: { payoutId: string; reference: string; proof: { bytes: Buffer; mime: string } | null; note?: string | null; admin: string }) {
-  const reference = p.reference.trim().slice(0, 120);
-  if (!reference) return { ok: false as const, error: 'The transfer reference is required.' };
+/**
+ * The reference a transfer is traced by, without spaces: the interbank Session ID (30 digits), or,
+ * for a transfer inside one bank, which has no Session ID, that bank's own transaction number.
+ */
+export function parsePayoutReference(raw: string, sameBank: boolean): { reference: string } | { error: string } {
+  const reference = raw.replace(/\s+/g, '');
+  if (sameBank) {
+    return /^[A-Za-z0-9-]{10,40}$/.test(reference) ? { reference } : { error: "Enter the bank's transaction number from the receipt (10 to 40 letters or digits)." };
+  }
+  if (/^\d{30}$/.test(reference)) return { reference };
+  return { error: `Enter the 30-digit Session ID from the receipt${reference ? ` (this has ${reference.length} characters)` : ''}. If both accounts are at the same bank, tick "Same bank" and use the transaction number.` };
+}
+
+export async function markBankPayoutPaid(p: { payoutId: string; reference: string; sameBank?: boolean; proof: { bytes: Buffer; mime: string } | null; note?: string | null; admin: string }) {
+  const parsed = parsePayoutReference(p.reference, p.sameBank === true);
+  if ('error' in parsed) return { ok: false as const, error: parsed.error };
+  const { reference } = parsed;
+  if (!p.proof) return { ok: false as const, error: 'Attach the bank receipt for this transfer.' };
   const { data: payout } = await supabase.from('bank_payouts').select(PAYOUT_LIST_COLUMNS).eq('id', p.payoutId).maybeSingle();
   const po = payout as PayoutRow | null;
   if (!po) return { ok: false as const, error: 'Payout not found.' };
   if (po.status !== 'AWAITING') return { ok: false as const, error: `This payout is already ${po.status}.` };
 
+  // One transfer pays one order. If this can't be checked, nothing is recorded.
+  const { data: used, error: usedError } = await supabase.from('bank_payouts').select('tx_hash').eq('payout_reference', reference).neq('id', po.id).limit(1);
+  if (usedError) return { ok: false as const, error: `Could not check whether this reference was already used: ${usedError.message}` };
+  if (used?.length) return { ok: false as const, error: `This reference is already recorded for another order (${String(used[0].tx_hash).slice(0, 14)}…). Check the receipt.` };
+
   const { data: updated, error } = await supabase.from('bank_payouts').update({
     status: 'PAID', payout_reference: reference, paid_at: new Date().toISOString(), paid_by: p.admin.toLowerCase(),
     operator_note: p.note ? String(p.note).slice(0, 500) : null,
-    ...(p.proof ? { proof_image: toBytea(p.proof.bytes), proof_mime: p.proof.mime } : {}),
+    proof_image: toBytea(p.proof.bytes), proof_mime: p.proof.mime,
   }).eq('id', po.id).eq('status', 'AWAITING').select('id');
   if (error) return { ok: false as const, error: error.message };
   if (!updated?.length) return { ok: false as const, error: 'This payout was changed by someone else; reload.' };
 
   await supabase.from('transactions').update({
     status: 'SUCCESS', purchased_code: `Bank transfer reference: ${reference}`, api_response: `Bank transfer sent. Reference ${reference}.`,
+    ...(p.sameBank ? {} : { bank_session_id: reference }),
   }).eq('id', po.transaction_id).eq('status', AWAITING_PAYOUT);
   return { ok: true as const };
 }
