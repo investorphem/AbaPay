@@ -13,7 +13,7 @@ vi.mock('@/lib/telegram', () => ({ sendTelegramAlert: async (t: string) => { ale
 const refunds: unknown[] = [];
 vi.mock('@/lib/refunds', () => ({ enqueueRefund: async (p: unknown) => { refunds.push(p); return { queued: true }; } }));
 
-const { queueBankPayout, markBankPayoutPaid, refundBankPayout, decodeProof, MANUAL_BANK_SERVICE_ID, fromBytea } = await import('@/lib/bankPayouts');
+const { queueBankPayout, markBankPayoutPaid, parsePayoutReference, refundBankPayout, decodeProof, MANUAL_BANK_SERVICE_ID, fromBytea } = await import('@/lib/bankPayouts');
 
 const TX = `0x${'ab'.repeat(32)}`;
 const order = (over: Record<string, unknown> = {}) => ({
@@ -64,22 +64,47 @@ describe('queueBankPayout', () => {
 });
 
 describe('recording the payout', () => {
+  const SESSION = '000001270101120000123456789012';
   const PNG = `data:image/png;base64,${Buffer.from('fake-png-bytes').toString('base64')}`;
 
   it('marks it sent with the reference and receipt, and the order delivered', async () => {
     await queueBankPayout(vendInput);
     const id = String(db.tables.bank_payouts[0].id);
-    const r = await markBankPayoutPaid({ payoutId: id, reference: 'NIP-0001', proof: decodeProof(PNG), admin: '0xAdmin' });
+    const r = await markBankPayoutPaid({ payoutId: id, reference: ` ${SESSION.slice(0, 6)} ${SESSION.slice(6)} `, proof: decodeProof(PNG), admin: '0xAdmin' });
     expect(r).toEqual({ ok: true });
-    expect(db.tables.bank_payouts[0]).toMatchObject({ status: 'PAID', payout_reference: 'NIP-0001', proof_mime: 'image/png', paid_by: '0xadmin' });
+    expect(db.tables.bank_payouts[0]).toMatchObject({ status: 'PAID', payout_reference: SESSION, proof_mime: 'image/png', paid_by: '0xadmin' });
     expect(fromBytea(db.tables.bank_payouts[0].proof_image)?.toString()).toBe('fake-png-bytes');
-    expect(db.tables.transactions[0]).toMatchObject({ status: 'SUCCESS', purchased_code: 'Bank transfer reference: NIP-0001' });
-    expect(await markBankPayoutPaid({ payoutId: id, reference: 'again', proof: null, admin: '0xAdmin' })).toMatchObject({ ok: false });
+    expect(db.tables.transactions[0]).toMatchObject({ status: 'SUCCESS', purchased_code: `Bank transfer reference: ${SESSION}`, bank_session_id: SESSION });
+    expect(await markBankPayoutPaid({ payoutId: id, reference: SESSION, proof: decodeProof(PNG), admin: '0xAdmin' })).toMatchObject({ ok: false });
   });
 
-  it('requires a reference', async () => {
+  it('records nothing without a Session ID and a receipt', async () => {
     await queueBankPayout(vendInput);
-    expect(await markBankPayoutPaid({ payoutId: String(db.tables.bank_payouts[0].id), reference: '  ', proof: null, admin: 'a' })).toMatchObject({ ok: false });
+    const payoutId = String(db.tables.bank_payouts[0].id);
+    for (const reference of ['  ', '0938994888488', '261211020100777962571236', `${SESSION}1`]) {
+      expect(await markBankPayoutPaid({ payoutId, reference, proof: decodeProof(PNG), admin: 'a' })).toMatchObject({ ok: false, error: expect.stringContaining('Session ID') });
+    }
+    expect(await markBankPayoutPaid({ payoutId, reference: SESSION, proof: null, admin: 'a' })).toMatchObject({ ok: false, error: expect.stringContaining('receipt') });
+    expect(db.tables.bank_payouts[0].status).toBe('AWAITING');
+    expect(db.tables.transactions[0].status).toBe('AWAITING_PAYOUT');
+  });
+
+  it('accepts a transaction number for a same-bank transfer, and does not call it a Session ID', async () => {
+    await queueBankPayout(vendInput);
+    const r = await markBankPayoutPaid({ payoutId: String(db.tables.bank_payouts[0].id), reference: '261211020100777962571236', sameBank: true, proof: decodeProof(PNG), admin: 'a' });
+    expect(r).toEqual({ ok: true });
+    expect(db.tables.bank_payouts[0].payout_reference).toBe('261211020100777962571236');
+    expect(db.tables.transactions[0].status).toBe('SUCCESS');
+    expect(db.tables.transactions[0].bank_session_id).toBeUndefined();
+    expect(parsePayoutReference('123', true)).toHaveProperty('error');
+  });
+
+  it('refuses a reference already recorded for another order', async () => {
+    await queueBankPayout(vendInput);
+    db.tables.bank_payouts.push({ id: 'other', tx_hash: `0x${'cd'.repeat(32)}`, status: 'PAID', payout_reference: SESSION });
+    const r = await markBankPayoutPaid({ payoutId: String(db.tables.bank_payouts[0].id), reference: SESSION, proof: decodeProof(PNG), admin: 'a' });
+    expect(r).toMatchObject({ ok: false, error: expect.stringContaining('already recorded') });
+    expect(db.tables.bank_payouts[0].status).toBe('AWAITING');
   });
 
   it('refunds a transfer that will not be sent', async () => {
